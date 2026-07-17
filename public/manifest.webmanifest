@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Стрічка",
   "short_name": "Стрічка",
-  "description": "Кінцева добірка матеріалів за вашими темами й межами уваги.",
+  "description": "Одна вертикальна добірка з прихованими матеріалами YouTube, Pinterest і Telegram.",
   "lang": "uk",
   "start_url": "./",
   "scope": "./",
