@@ -5,6 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 type PlatformId = "youtube" | "instagram" | "tiktok" | "facebook";
 type ViewId = "feed" | "saved" | "settings";
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
 type Material = {
   id: number;
   platform: PlatformId;
@@ -231,6 +236,25 @@ function Progress({ step }: { step: number }) {
   );
 }
 
+function InstallGuide({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="modalBackdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="reasonSheet installSheet" role="dialog" aria-modal="true" aria-labelledby="install-title">
+        <div className="sheetHandle" />
+        <button className="sheetClose" onClick={onClose} aria-label="Закрити">×</button>
+        <span className="stepKicker">Застосунок для телефона</span>
+        <h2 id="install-title">Встановити Стрічку</h2>
+        <div className="installSteps">
+          <div><span>1</span><p><b>На iPhone</b><small>Відкрийте сторінку в Safari, натисніть «Поділитися» ↑, потім «На початковий екран».</small></p></div>
+          <div><span>2</span><p><b>На Android</b><small>Відкрийте сторінку в Chrome, натисніть меню ⋮ і виберіть «Встановити застосунок».</small></p></div>
+        </div>
+        <div className="readyPromise">GitHub-версія публічна. Входити в ChatGPT або GitHub на телефоні не потрібно.</div>
+        <button className="primaryButton wideButton" onClick={onClose}>Зрозуміло</button>
+      </section>
+    </div>
+  );
+}
+
 export function StrichkaApp() {
   const [stage, setStage] = useState(0);
   const [selectedPlatforms, setSelectedPlatforms] = useState<PlatformId[]>(["youtube", "instagram"]);
@@ -252,23 +276,31 @@ export function StrichkaApp() {
   const [hardStop, setHardStop] = useState(true);
   const [toast, setToast] = useState("");
   const [hydrated, setHydrated] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [todayLabel, setTodayLabel] = useState("Сьогодні");
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(storageKey);
-      if (raw) {
-        const value = JSON.parse(raw);
-        if (value.onboarded === true) setStage(6);
-        if (Array.isArray(value.platforms)) setSelectedPlatforms(value.platforms);
-        if (Array.isArray(value.topics)) setSelectedTopics(value.topics);
-        if (Array.isArray(value.formats)) setSelectedFormats(value.formats);
-        if ([10, 20, 30].includes(value.dailyLimit)) setDailyLimit(value.dailyLimit);
-        if (Array.isArray(value.saved)) setSaved(value.saved);
+    const restoreTimer = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (raw) {
+          const value = JSON.parse(raw);
+          if (value.onboarded === true) setStage(6);
+          if (Array.isArray(value.platforms)) setSelectedPlatforms(value.platforms);
+          if (Array.isArray(value.topics)) setSelectedTopics(value.topics);
+          if (Array.isArray(value.formats)) setSelectedFormats(value.formats);
+          if ([10, 20, 30].includes(value.dailyLimit)) setDailyLimit(value.dailyLimit);
+          if (Array.isArray(value.saved)) setSaved(value.saved);
+        }
+      } catch {
+        // A cleared or malformed local preference should never block the app.
       }
-    } catch {
-      // A cleared or malformed local preference should never block the app.
-    }
-    setHydrated(true);
+      setHydrated(true);
+    }, 0);
+
+    return () => window.clearTimeout(restoreTimer);
   }, []);
 
   useEffect(() => {
@@ -292,6 +324,48 @@ export function StrichkaApp() {
     const timer = window.setTimeout(() => setToast(""), 2800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    const navigatorWithStandalone = window.navigator as Navigator & { standalone?: boolean };
+    const deviceStateFrame = window.requestAnimationFrame(() => {
+      setIsStandalone(
+        window.matchMedia("(display-mode: standalone)").matches ||
+        navigatorWithStandalone.standalone === true
+      );
+
+      const formattedDate = new Intl.DateTimeFormat("uk-UA", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      }).format(new Date());
+      setTodayLabel(formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1));
+    });
+
+    if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost")) {
+      navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {
+        // The app remains usable online even if this browser blocks offline support.
+      });
+    }
+
+    const handleInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+      setShowInstallGuide(false);
+      setToast("Стрічку встановлено на телефон.");
+    };
+
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    window.addEventListener("appinstalled", handleInstalled);
+    return () => {
+      window.cancelAnimationFrame(deviceStateFrame);
+      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
 
   const eligible = useMemo(() => catalog.filter((item) =>
     selectedPlatforms.includes(item.platform) &&
@@ -369,8 +443,21 @@ export function StrichkaApp() {
     setToast("Зрозуміло. Показуватимемо менше такого.");
   }
 
+  async function requestInstall() {
+    if (!installPrompt) {
+      setShowInstallGuide(true);
+      return;
+    }
+
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    setInstallPrompt(null);
+    if (choice.outcome === "dismissed") setShowInstallGuide(true);
+  }
+
   if (stage === 0) {
     return (
+      <>
       <main className="welcomePage">
         <header className="welcomeHeader"><Brand /><span>Ваша увага належить вам</span></header>
         <div className="welcomeLayout">
@@ -387,6 +474,7 @@ export function StrichkaApp() {
               <button className="primaryButton" onClick={() => setStage(1)}>Налаштувати Стрічку <span>→</span></button>
               <button className="textButton" onClick={showDemo}>Переглянути демо</button>
             </div>
+            {!isStandalone && <button className="installLink" onClick={requestInstall}>⌂ Встановити на телефон</button>}
             <small>Ви обираєте джерела, теми й час. Стрічка дотримується цих меж.</small>
           </section>
           <section className="planPreview" aria-label="Приклад добірки">
@@ -407,6 +495,8 @@ export function StrichkaApp() {
         </div>
         <footer className="welcomeFooter"><span>Стрічка не використовує швидкість скролу чи час утримання для рекомендацій.</span><span>Кінцева добірка. Щодня.</span></footer>
       </main>
+      {showInstallGuide && <InstallGuide onClose={() => setShowInstallGuide(false)} />}
+      </>
     );
   }
 
@@ -512,9 +602,6 @@ export function StrichkaApp() {
   }
 
   const savedItems = catalog.filter((item) => saved.includes(item.id));
-  const today = new Intl.DateTimeFormat("uk-UA", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
-  const todayLabel = today.charAt(0).toUpperCase() + today.slice(1);
-
   return (
     <main className="appPage">
       <aside className="sideNav">
@@ -599,7 +686,8 @@ export function StrichkaApp() {
             <div className="settingsSection"><div><h2>Джерела</h2><p>Оберіть мережі, з яких формувати добірку.</p></div><div className="settingsPlatforms">{platforms.map((item) => <button key={item.id} className={selectedPlatforms.includes(item.id) ? "active" : ""} onClick={() => togglePlatform(item.id)}><PlatformBadge id={item.id} small /><span>{item.name}</span><i>{selectedPlatforms.includes(item.id) ? "Увімкнено" : "Вимкнено"}</i></button>)}</div></div>
             <div className="settingsSection"><div><h2>Теми</h2><p>Виберіть, чому саме приділяти увагу.</p></div><div className="topicChips settingsTopics">{topicOptions.map((topic) => <button key={topic} className={selectedTopics.includes(topic) ? "active" : ""} onClick={() => toggleTopic(topic)}><span>{selectedTopics.includes(topic) ? "✓" : "+"}</span>{topic}</button>)}</div></div>
             <div className="settingsSection"><div><h2>Межа уваги</h2><p>Добірка не перевищить цей час.</p></div><div className="inlineTimes">{[10, 20, 30].map((time) => <button key={time} className={dailyLimit === time ? "active" : ""} onClick={() => setDailyLimit(time)}>{time} хв</button>)}</div><label className="toggleRow"><span><b>Жорстка зупинка</b><small>Не продовжувати добірку автоматично</small></span><input type="checkbox" checked={hardStop} onChange={() => setHardStop((current) => !current)} /><i /></label></div>
-            <div className="settingsSection aboutSettings"><div><h2>Про цей прототип</h2><p>Підключення мереж зараз демонстраційне. Реальна версія потребуватиме дозволів і API кожної платформи.</p></div><button className="dangerText" onClick={resetApp}>Пройти налаштування спочатку</button></div>
+            {!isStandalone && <div className="settingsSection installSettings"><div><h2>Встановити на телефон</h2><p>Додайте Стрічку на головний екран — вона відкриватиметься як окремий застосунок.</p></div><button className="primaryButton" onClick={requestInstall}>{installPrompt ? "Встановити" : "Показати інструкцію"}</button></div>}
+            <div className="settingsSection aboutSettings"><div><h2>Про цю версію</h2><p>GitHub-версія працює без авторизації. Підключення мереж зараз демонстраційне; реальна версія потребуватиме дозволів і API кожної платформи.</p></div><button className="dangerText" onClick={resetApp}>Пройти налаштування спочатку</button></div>
           </section>
         )}
       </section>
@@ -641,6 +729,7 @@ export function StrichkaApp() {
       )}
 
       {toast && <div className="toast" role="status">✓ {toast}</div>}
+      {showInstallGuide && <InstallGuide onClose={() => setShowInstallGuide(false)} />}
     </main>
   );
 }
