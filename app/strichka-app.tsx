@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { buildDailyFeed } from "./feed-rules.mjs";
 import { searchCatalog } from "./search-rules.mjs";
 
-type PlatformId = "youtube" | "instagram" | "tiktok" | "facebook";
+type PlatformId = "youtube" | "pinterest" | "telegram" | "instagram" | "tiktok" | "facebook";
+type PlatformAccess = "library" | "search" | "planned";
 type ViewId = "feed" | "search" | "saved" | "settings";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -27,6 +28,8 @@ type Material = {
   mark: string;
   sourceUrl: string;
   youtubeId?: string;
+  externalQuery?: string;
+  feedEligible?: boolean;
   keywords?: string[];
   why: string[];
 };
@@ -37,11 +40,14 @@ const platforms: Array<{
   letter: string;
   note: string;
   available: boolean;
+  access: PlatformAccess;
 }> = [
-  { id: "youtube", name: "YouTube", letter: "Y", note: "Перевірені відео вже доступні", available: true },
-  { id: "instagram", name: "Instagram", letter: "I", note: "Підключення потребує API", available: false },
-  { id: "tiktok", name: "TikTok", letter: "T", note: "Підключення потребує API", available: false },
-  { id: "facebook", name: "Facebook", letter: "F", note: "Підключення потребує API", available: false },
+  { id: "youtube", name: "YouTube", letter: "Y", note: "Перевірена бібліотека й пошук", available: true, access: "library" },
+  { id: "pinterest", name: "Pinterest", letter: "P", note: "Пошук пінів за вашою темою", available: true, access: "search" },
+  { id: "telegram", name: "Telegram", letter: "TG", note: "Глобальний пошук у Telegram", available: true, access: "search" },
+  { id: "instagram", name: "Instagram", letter: "I", note: "Підключення потребує API", available: false, access: "planned" },
+  { id: "tiktok", name: "TikTok", letter: "TT", note: "Підключення потребує API", available: false, access: "planned" },
+  { id: "facebook", name: "Facebook", letter: "F", note: "Підключення потребує API", available: false, access: "planned" },
 ];
 
 const availablePlatformIds = platforms.filter((item) => item.available).map((item) => item.id);
@@ -56,6 +62,19 @@ const topicOptions = [
 ];
 
 const formatOptions = ["Короткі відео", "Довгі відео", "Дописи", "Статті й посилання"];
+
+function pluralizeUk(count: number, one: string, few: string, many: string) {
+  const lastTwo = count % 100;
+  const last = count % 10;
+
+  if (last === 1 && lastTwo !== 11) return one;
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return few;
+  return many;
+}
+
+function materialCount(count: number) {
+  return `${count} ${pluralizeUk(count, "матеріал", "матеріали", "матеріалів")}`;
+}
 
 function catalogVideo(entry: {
   id: number;
@@ -93,6 +112,45 @@ function catalogVideo(entry: {
       `Відповідає темі «${entry.topic}».`,
       `Джерело — ${entry.author}.`,
       "Відео перевірене й доступне у вбудованому програвачі.",
+    ],
+  };
+}
+
+function discoveryMaterial(entry: {
+  id: number;
+  platform: "pinterest" | "telegram";
+  topic: string;
+  title: string;
+  description: string;
+  query: string;
+  palette: string;
+  keywords: string[];
+  author?: string;
+  sourceUrl?: string;
+}): Material {
+  const platformName = entry.platform === "pinterest" ? "Pinterest" : "Telegram";
+  return {
+    id: entry.id,
+    platform: entry.platform,
+    author: entry.author ?? `${platformName} · публічний пошук`,
+    topic: entry.topic,
+    title: entry.title,
+    description: entry.description,
+    minutes: entry.sourceUrl ? 2 : 0,
+    duration: entry.sourceUrl ? "2 хв" : "Пошук",
+    format: "Дописи",
+    palette: entry.palette,
+    mark: entry.platform === "pinterest" ? "P" : "TG",
+    sourceUrl: entry.sourceUrl ?? (entry.platform === "pinterest"
+      ? `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(entry.query)}`
+      : "tg://chats/search"),
+    externalQuery: entry.sourceUrl ? undefined : entry.query,
+    feedEligible: Boolean(entry.sourceUrl),
+    keywords: [...entry.keywords, platformName, entry.platform === "pinterest" ? "Пінтерест" : "Телеграм", "добірка", "публічні матеріали"],
+    why: [
+      `Відповідає темі «${entry.topic}».`,
+      `Ви обрали ${platformName} як джерело.`,
+      "Вміст прихований і відкриється лише після вашого натискання.",
     ],
   };
 }
@@ -434,9 +492,82 @@ const catalog: Material[] = [
     durationSeconds: 127, palette: "sage", mark: "ENSO",
     keywords: ["наука", "NOAA", "клімат", "океан", "погода", "El Niño"],
   }),
+  discoveryMaterial({
+    id: 33, platform: "pinterest", topic: "Здоров’я без міфів", palette: "sage",
+    title: "Чому дорослим потрібно щонайменше сім годин сну",
+    description: "Один наочний Pinterest-матеріал про рекомендацію CDC щодо тривалості сну для здоров’я і самопочуття.",
+    query: "CDC seven hours sleep", author: "Pinterest · рекомендація CDC", sourceUrl: "https://www.pinterest.com/pin/366761963406553669/", keywords: ["сон", "здоров’я", "самопочуття", "CDC"],
+  }),
+  discoveryMaterial({
+    id: 34, platform: "telegram", topic: "Здоров’я без міфів", palette: "sage",
+    title: "Вісім чинників серцево-судинного здоров’я",
+    description: "Офіційний допис МОЗ про сон, рух, харчування, тиск та інші щоденні чинники здоров’я серця.",
+    query: "серцево-судинне здоров’я", author: "МОЗ України", sourceUrl: "https://t.me/mozofficial/2686", keywords: ["МОЗ", "серце", "сон", "рух", "тиск"],
+  }),
+  discoveryMaterial({
+    id: 35, platform: "pinterest", topic: "Особисті фінанси", palette: "clay",
+    title: "Правило бюджету 50/30/20 в одній інфографіці",
+    description: "Один Pinterest-матеріал, який наочно розділяє дохід між потребами, бажаннями та заощадженнями.",
+    query: "50 30 20 budgeting infographic", author: "Pinterest · бюджет", sourceUrl: "https://www.pinterest.com/pin/1077556648321969895/", keywords: ["бюджет", "гроші", "заощадження", "50 30 20"],
+  }),
+  discoveryMaterial({
+    id: 36, platform: "telegram", topic: "Особисті фінанси", palette: "clay",
+    title: "Як обирати надійну фінансову інформацію",
+    description: "Офіційний допис НБУ до Global Money Week про фінансову грамотність і перевірку джерел.",
+    query: "фінансова грамотність НБУ", author: "Національний банк України", sourceUrl: "https://t.me/nbu_ua/2974", keywords: ["фінанси", "НБУ", "Global Money Week", "джерела"],
+  }),
+  discoveryMaterial({
+    id: 37, platform: "pinterest", topic: "Українська історія", palette: "blue",
+    title: "Як Україна стала Україною: історична карта",
+    description: "Одна історична карта з регіонами, пам’ятками та культурними орієнтирами України.",
+    query: "How Ukraine Became Ukraine map", author: "Pinterest · історична карта", sourceUrl: "https://www.pinterest.com/pin/358176976590364162/", keywords: ["Україна", "історія", "карта", "пам’ятки"],
+  }),
+  discoveryMaterial({
+    id: 38, platform: "telegram", topic: "Українська історія", palette: "blue",
+    title: "Голоси Революції гідності",
+    description: "Відеоматеріал Українського інституту національної пам’яті зі свідченням Олександра Волчанського.",
+    query: "Революція гідності", author: "Український інститут національної пам’яті", sourceUrl: "https://t.me/uinp_gov/1335", keywords: ["Україна", "історія", "Революція гідності", "свідчення"],
+  }),
+  discoveryMaterial({
+    id: 39, platform: "pinterest", topic: "Фотографія", palette: "plum",
+    title: "MOTION IN AIR: як передати рух у фотографії",
+    description: "Окремий візуальний матеріал Майка Кампау про поєднання динамічного руху, тканини та цифрової обробки.",
+    query: "MOTION IN AIR Mike Campau", author: "Mike Campau · Pinterest", sourceUrl: "https://www.pinterest.com/pin/106819822382609800/", keywords: ["фотографія", "рух", "тканина", "обробка", "композиція"],
+  }),
+  discoveryMaterial({
+    id: 40, platform: "telegram", topic: "Фотографія", palette: "plum",
+    title: "Канали з практикою фотографії",
+    description: "Публічний пошук матеріалів про композицію, світло й обробку фотографій.",
+    query: "фотографія композиція світло", keywords: ["фотографія", "композиція", "світло", "обробка"],
+  }),
+  discoveryMaterial({
+    id: 41, platform: "pinterest", topic: "Англійська мова", palette: "amber",
+    title: "Dress me up: англійські слова про одяг",
+    description: "Одна практична картка з паперовою лялькою для повторення англійської лексики про одяг.",
+    query: "Dress me up English paper doll", author: "Pinterest · English learning", sourceUrl: "https://www.pinterest.com/pin/361132463841378227/", keywords: ["англійська", "одяг", "paper doll", "vocabulary"],
+  }),
+  discoveryMaterial({
+    id: 42, platform: "telegram", topic: "Англійська мова", palette: "amber",
+    title: "Публічні уроки англійської у Telegram",
+    description: "Пошук каналів із короткими уроками, словником і вправами без автоматичного показу дописів.",
+    query: "англійська мова уроки vocabulary", keywords: ["англійська", "уроки", "слова", "граматика"],
+  }),
+  discoveryMaterial({
+    id: 43, platform: "pinterest", topic: "Наука", palette: "night",
+    title: "Study Like a NASA Expert",
+    description: "Одна навчальна картка NASA з порадами, як структурувати підготовку й навчатися уважніше.",
+    query: "Study Like a NASA Expert", author: "NASA · Pinterest", sourceUrl: "https://gr.pinterest.com/pin/142567144445826469/", keywords: ["NASA", "наука", "навчання", "підготовка", "study tips"],
+  }),
+  discoveryMaterial({
+    id: 44, platform: "telegram", topic: "Наука", palette: "night",
+    title: "Наукові канали й публічні дописи",
+    description: "Пошук Telegram за темами науки, космосу та сучасних досліджень.",
+    query: "наука космос дослідження", keywords: ["наука", "космос", "дослідження", "технології"],
+  }),
 ];
 
 const storageKey = "strichka:v1";
+const storageSchemaVersion = 2;
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
@@ -456,30 +587,23 @@ function PlatformBadge({ id, small = false }: { id: PlatformId; small?: boolean 
   );
 }
 
-function MaterialArtwork({ item, onOpen }: { item: Material; onOpen?: () => void }) {
-  const artwork = (
-    <div className={`artwork artwork-${item.palette}`} aria-hidden="true">
-      <span className="artworkGrid" />
-      <span className="artworkMark">{item.mark}</span>
-      <span className="artworkTopic">{item.topic}</span>
-      <span className="playDot">▶</span>
-    </div>
-  );
-
-  if (!onOpen) return artwork;
-
+function ConcealedPreview({ item, onOpen, compact = false }: { item: Material; onOpen: () => void; compact?: boolean }) {
+  const platform = platforms.find((entry) => entry.id === item.platform)!;
   return (
-    <button className="artworkButton" onClick={onOpen} aria-label={`Відтворити: ${item.title}`}>
-      {artwork}
+    <button className={`concealedPreview ${compact ? "concealedPreviewCompact" : ""}`} onClick={onOpen} aria-label={`Розкрити матеріал: ${item.title}`}>
+      <span className="concealedTop"><PlatformBadge id={item.platform} small /><b>{platform.name} · {item.format}</b><i>Приховано</i></span>
+      <span className="concealedWindow" aria-hidden="true"><i /><i /><i /><b>○</b></span>
+      <span className="concealedCopy"><b>Вміст не показується наперед</b><small>{item.youtubeId ? "Відео з’явиться лише після вашого натискання." : "Пін, допис або добірка відкриється лише за вашим рішенням."}</small></span>
+      <strong>Розкрити матеріал <span>→</span></strong>
     </button>
   );
 }
 
-function MaterialMedia({ item }: { item: Material }) {
+function MaterialMedia({ item, onTelegramOpen }: { item: Material; onTelegramOpen?: (term: string) => void }) {
   const platform = platforms.find((entry) => entry.id === item.platform)!;
 
   return (
-    <section className="materialMedia" aria-label={`Відео: ${item.title}`}>
+    <section className="materialMedia" aria-label={`Матеріал: ${item.title}`}>
       {item.youtubeId ? (
         <div className={item.format === "Коротке відео" ? "videoFrame videoFrameShort" : "videoFrame"}>
           <iframe
@@ -492,14 +616,24 @@ function MaterialMedia({ item }: { item: Material }) {
           />
         </div>
       ) : (
-        <MaterialArtwork item={item} />
+        <div className="externalMaterialGate">
+          <PlatformBadge id={item.platform} />
+          <span>Ви розкрили опис, але зовнішній вміст усе ще не завантажений.</span>
+          <h3>Відкрити на {platform.name}?</h3>
+          <p>Лише після наступного натискання відкриється офіційний застосунок або сайт платформи.</p>
+          {item.sourceUrl.startsWith("http") ? (
+            <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Відкрити на {platform.name} <b>↗</b></a>
+          ) : (
+            <a href={item.sourceUrl} onClick={() => item.externalQuery && onTelegramOpen?.(item.externalQuery)}>Скопіювати тему й відкрити {platform.name} <b>↗</b></a>
+          )}
+        </div>
       )}
-      <div className="mediaFallback">
+      {item.youtubeId && <div className="mediaFallback">
         <span>Потрібен інтернет. Стрічка не додає рекламу, але YouTube може показувати власну.</span>
         <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer">
           Відкрити на {platform.name} <b>↗</b>
         </a>
-      </div>
+      </div>}
     </section>
   );
 }
@@ -517,14 +651,14 @@ function LibraryCard({
 }) {
   return (
     <article className="libraryCard">
-      <MaterialArtwork item={item} onOpen={onOpen} />
+      <ConcealedPreview item={item} onOpen={onOpen} compact />
       <div className="libraryCardBody">
         <div className="libraryCardMeta"><span>{item.topic}</span><i /> <span>{item.duration}</span></div>
         <h2>{item.title}</h2>
         <p className="libraryAuthor">{item.author}</p>
         <p>{item.description}</p>
         <div className="libraryCardActions">
-          <button className="openButton" onClick={onOpen}>Дивитися <span>▶</span></button>
+          <button className="openButton" onClick={onOpen}>Розкрити <span>→</span></button>
           <button className={isSaved ? "saveButton saved" : "saveButton"} onClick={onToggleSaved} aria-label={isSaved ? "Видалити зі збережених" : "Зберегти відео"}>{isSaved ? "◆" : "◇"}</button>
         </div>
       </div>
@@ -563,13 +697,13 @@ function InstallGuide({ onClose }: { onClose: () => void }) {
 
 export function StrichkaApp() {
   const [stage, setStage] = useState(0);
-  const [selectedPlatforms, setSelectedPlatforms] = useState<PlatformId[]>(["youtube"]);
+  const [selectedPlatforms, setSelectedPlatforms] = useState<PlatformId[]>(availablePlatformIds);
   const [selectedTopics, setSelectedTopics] = useState<string[]>([
     "Здоров’я без міфів",
     "Особисті фінанси",
     "Українська історія",
   ]);
-  const [selectedFormats, setSelectedFormats] = useState<string[]>(["Короткі відео", "Довгі відео", "Статті й посилання"]);
+  const [selectedFormats, setSelectedFormats] = useState<string[]>(["Короткі відео", "Довгі відео", "Дописи", "Статті й посилання"]);
   const [dailyLimit, setDailyLimit] = useState(20);
   const [customTopic, setCustomTopic] = useState("");
   const [view, setView] = useState<ViewId>("feed");
@@ -577,9 +711,6 @@ export function StrichkaApp() {
   const [hidden, setHidden] = useState<number[]>([]);
   const [reasonId, setReasonId] = useState<number | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
-  const [sessionIndex, setSessionIndex] = useState<number | null>(null);
-  const [usedMinutes, setUsedMinutes] = useState(0);
-  const [hardStop, setHardStop] = useState(true);
   const [toast, setToast] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
@@ -590,6 +721,7 @@ export function StrichkaApp() {
   const [searchQuery, setSearchQuery] = useState("");
   const [libraryFilter, setLibraryFilter] = useState("mine");
   const [visibleResultCount, setVisibleResultCount] = useState(12);
+  const [showSourceUpgrade, setShowSourceUpgrade] = useState(false);
 
   useEffect(() => {
     const restoreTimer = window.setTimeout(() => {
@@ -597,12 +729,14 @@ export function StrichkaApp() {
         const raw = window.localStorage.getItem(storageKey);
         if (raw) {
           const value = JSON.parse(raw);
+          const isLegacyPreference = value.schemaVersion !== storageSchemaVersion;
+          if (isLegacyPreference || value.socialUpgradePrompt === true) setShowSourceUpgrade(true);
           if (value.onboarded === true) setStage(6);
           if (Array.isArray(value.platforms)) {
             const restoredPlatforms = value.platforms.filter((id: unknown): id is PlatformId =>
               typeof id === "string" && availablePlatformIds.includes(id as PlatformId)
             );
-            setSelectedPlatforms(restoredPlatforms.length ? restoredPlatforms : ["youtube"]);
+            setSelectedPlatforms(restoredPlatforms);
           }
           if (Array.isArray(value.topics)) setSelectedTopics(value.topics);
           if (Array.isArray(value.formats)) setSelectedFormats(value.formats);
@@ -623,6 +757,7 @@ export function StrichkaApp() {
     if (!hydrated || stage < 6) return;
     try {
       window.localStorage.setItem(storageKey, JSON.stringify({
+        schemaVersion: storageSchemaVersion,
         onboarded: true,
         platforms: selectedPlatforms,
         topics: selectedTopics,
@@ -630,11 +765,12 @@ export function StrichkaApp() {
         dailyLimit,
         saved,
         hidden,
+        socialUpgradePrompt: showSourceUpgrade,
       }));
     } catch {
       // Device-local persistence is a convenience, not a requirement.
     }
-  }, [hydrated, stage, selectedPlatforms, selectedTopics, selectedFormats, dailyLimit, saved, hidden]);
+  }, [hydrated, stage, selectedPlatforms, selectedTopics, selectedFormats, dailyLimit, saved, hidden, showSourceUpgrade]);
 
   useEffect(() => {
     if (!toast) return;
@@ -728,16 +864,24 @@ export function StrichkaApp() {
 
   const visibleLibraryResults = libraryResults.slice(0, visibleResultCount);
   const externalSearchTerm = searchQuery.trim() || (topicOptions.includes(libraryFilter) ? libraryFilter : "");
-  const externalSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(externalSearchTerm || "освітні відео українською")}`;
+  const effectiveSearchTerm = externalSearchTerm || "освітні відео українською";
+  const youtubeSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(effectiveSearchTerm)}`;
+  const pinterestSearchUrl = `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(effectiveSearchTerm)}`;
 
   const totalMinutes = feed.reduce((sum, item) => sum + item.minutes, 0);
   const activeReason = catalog.find((item) => item.id === reasonId) ?? null;
   const activeMaterial = catalog.find((item) => item.id === openId) ?? null;
-  const sessionItem = sessionIndex !== null && sessionIndex < feed.length ? feed[sessionIndex] : null;
 
   function togglePlatform(id: PlatformId) {
     if (!availablePlatformIds.includes(id)) return;
-    setSelectedPlatforms((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+    setSelectedPlatforms((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if ((id === "pinterest" || id === "telegram") && !selectedFormats.includes("Дописи")) {
+        setSelectedFormats((formats) => [...formats, "Дописи"]);
+        setToast("Формат «Дописи» увімкнено, щоб нове джерело з’явилося у спільній Стрічці.");
+      }
+      return [...current, id];
+    });
   }
 
   function toggleTopic(topic: string) {
@@ -758,6 +902,15 @@ export function StrichkaApp() {
     setVisibleResultCount(12);
   }
 
+  async function copyTelegramTerm(term: string) {
+    try {
+      await navigator.clipboard.writeText(term);
+      setToast(`Запит «${term}» скопійовано. Вставте його в пошук Telegram.`);
+    } catch {
+      setToast(`Відкрийте пошук Telegram і введіть: ${term}`);
+    }
+  }
+
   function addCustomTopic() {
     const topic = customTopic.trim();
     if (!topic || selectedTopics.includes(topic) || selectedTopics.length >= 7) return;
@@ -768,7 +921,16 @@ export function StrichkaApp() {
   function showDemo() {
     setSelectedPlatforms(availablePlatformIds);
     setSelectedTopics(topicOptions.slice(0, 5));
+    setSelectedFormats(formatOptions);
+    setShowSourceUpgrade(false);
     setStage(6);
+  }
+
+  function enableNewSources() {
+    setSelectedPlatforms((current) => Array.from(new Set<PlatformId>([...current, "pinterest", "telegram"])));
+    setSelectedFormats((current) => current.includes("Дописи") ? current : [...current, "Дописи"]);
+    setShowSourceUpgrade(false);
+    setToast("Pinterest і Telegram додано до спільної Стрічки.");
   }
 
   function finishSetup() {
@@ -779,15 +941,16 @@ export function StrichkaApp() {
     try { window.localStorage.removeItem(storageKey); } catch {}
     setStage(0);
     setView("feed");
-    setSelectedPlatforms(["youtube"]);
+    setSelectedPlatforms(availablePlatformIds);
     setSelectedTopics(topicOptions.slice(0, 3));
-    setSelectedFormats(["Короткі відео", "Довгі відео", "Статті й посилання"]);
+    setSelectedFormats(formatOptions);
     setDailyLimit(20);
     setSaved([]);
     setHidden([]);
     setSearchQuery("");
     setLibraryFilter("mine");
     setVisibleResultCount(12);
+    setShowSourceUpgrade(false);
   }
 
   function toggleSaved(id: number) {
@@ -823,7 +986,7 @@ export function StrichkaApp() {
           <section className="welcomeCopy">
             <div className="quietBadge"><span /> Спокійний простір для змісту</div>
             <h1>Менше шуму.<br /><em>Більше вашого.</em></h1>
-            <p>Стрічка відбирає перевірені матеріали з YouTube за темами, яким ви самі хочете приділяти час. Інші мережі підключатимуться через офіційні API.</p>
+            <p>Стрічка змішує YouTube, Pinterest і Telegram в одну спокійну добірку. Ви бачите опис, а саме відео, пін чи допис залишаються прихованими до натискання.</p>
             <div className="promiseRow">
               <span>Без власної реклами</span><i />
               <span>Без нескінченного скролу</span><i />
@@ -848,7 +1011,7 @@ export function StrichkaApp() {
             </div>
             <div className="previewPlatforms">
               {platforms.filter((item) => item.available).map((item) => <PlatformBadge key={item.id} id={item.id} />)}
-              <span>YouTube уже підключений</span>
+              <span>YouTube, Pinterest і Telegram доступні</span>
             </div>
           </section>
         </div>
@@ -878,12 +1041,12 @@ export function StrichkaApp() {
                       <input type="checkbox" checked={checked} disabled={!item.available} onChange={() => togglePlatform(item.id)} />
                       <PlatformBadge id={item.id} />
                       <span><b>{item.name}</b><small>{item.note}</small></span>
-                      <i>{item.available ? (checked ? "Підключено" : "Підключити") : "Наступна версія"}</i>
+                      <i>{item.available ? (checked ? "Обрано" : "Обрати") : "Наступна версія"}</i>
                     </label>
                   );
                 })}
               </fieldset>
-              <div className="privacyNote"><span>○</span><p><b>YouTube уже працює</b><small>Instagram, TikTok і Facebook потребують офіційних дозволів та API.</small></p></div>
+              <div className="privacyNote"><span>○</span><p><b>YouTube, Pinterest і Telegram уже працюють</b><small>YouTube має вбудовану бібліотеку. Pinterest і Telegram відкривають офіційний пошук лише після вашого натискання.</small></p></div>
               <button className="primaryButton wideButton" disabled={!selectedPlatforms.length} onClick={() => setStage(2)}>Обрати теми <span>→</span></button>
             </>
           )}
@@ -920,7 +1083,7 @@ export function StrichkaApp() {
                   return <label key={format} className={active ? "selected" : ""}><input type="checkbox" checked={active} onChange={() => toggleFormat(format)} /><span>{symbols[index]}</span><b>{format}</b><i>{active ? "✓" : "+"}</i></label>;
                 })}
               </fieldset>
-              <div className="filterPromise"><i>✓</i><span><b>Чисті матеріали</b><small>Рекламні інтеграції, повтори та клікбейт не входять у добірку.</small></span></div>
+              <div className="filterPromise"><i>✓</i><span><b>Спершу опис, потім вміст</b><small>Жодне відео, зображення чи допис не з’явиться перед очима, доки ви самі його не розкриєте.</small></span></div>
               <div className="stepActions"><button className="backButton" onClick={() => setStage(2)}>← Назад</button><button className="primaryButton" disabled={!selectedFormats.length} onClick={() => setStage(4)}>Встановити час <span>→</span></button></div>
             </>
           )}
@@ -933,7 +1096,7 @@ export function StrichkaApp() {
               <div className="timePicker">
                 {[10, 20, 30].map((time) => <button key={time} className={dailyLimit === time ? "active" : ""} onClick={() => setDailyLimit(time)}><b>{time}</b><span>хвилин</span>{dailyLimit === time && <i>✓</i>}</button>)}
               </div>
-              <div className="dayPreview"><div className="miniRing" style={{ "--ring": `${Math.min(dailyLimit / 30 * 100, 100)}%` } as React.CSSProperties}><span>{dailyLimit}</span></div><p><b>Одна завершена добірка на день</b><small>Орієнтовно {dailyLimit <= 10 ? "3–4" : dailyLimit <= 20 ? "5–7" : "8–10"} матеріалів. Без автопродовження.</small></p></div>
+              <div className="dayPreview"><div className="miniRing" style={{ "--ring": `${Math.min(dailyLimit / 30 * 100, 100)}%` } as React.CSSProperties}><span>{dailyLimit}</span></div><p><b>Одна завершена добірка на день</b><small>Орієнтовно {dailyLimit <= 10 ? "3–4 матеріали" : dailyLimit <= 20 ? "5–7 матеріалів" : "8–10 матеріалів"}. Без автопродовження.</small></p></div>
               <div className="stepActions"><button className="backButton" onClick={() => setStage(3)}>← Назад</button><button className="primaryButton" onClick={() => setStage(5)}>Перевірити <span>→</span></button></div>
             </>
           )}
@@ -947,7 +1110,7 @@ export function StrichkaApp() {
               <div className="summaryGrid">
                 <div><span>Джерела</span><b>{selectedPlatforms.length}</b><small>{selectedPlatforms.map((id) => platforms.find((p) => p.id === id)?.name).join(" · ")}</small></div>
                 <div><span>Теми</span><b>{selectedTopics.length}</b><small>{selectedTopics.slice(0, 2).join(" · ")}{selectedTopics.length > 2 ? ` · +${selectedTopics.length - 2}` : ""}</small></div>
-                <div><span>Час на день</span><b>{dailyLimit} хв</b><small>Жорстка зупинка увімкнена</small></div>
+                <div><span>Час на день</span><b>{dailyLimit} хв</b><small>Кінцева добірка без автозапуску</small></div>
               </div>
               <div className="readyPromise">Стрічка не змінюватиме ваші теми без вас. Реакції лише уточнюють правила, які ви вже обрали.</div>
               <button className="primaryButton wideButton" onClick={finishSetup}>Відкрити Стрічку <span>→</span></button>
@@ -972,9 +1135,8 @@ export function StrichkaApp() {
           <button className={view === "settings" ? "active" : ""} aria-current={view === "settings" ? "page" : undefined} onClick={() => setView("settings")}><span>≡</span>Налаштування</button>
         </nav>
         <div className="attentionCard">
-          <div className="attentionTop"><span>Межа уваги</span><b>{Math.max(dailyLimit - usedMinutes, 0)} хв</b></div>
-          <div className="attentionBar"><i style={{ width: `${Math.min(usedMinutes / dailyLimit * 100, 100)}%` }} /></div>
-          <small>{usedMinutes ? `Використано ${usedMinutes} хв сьогодні` : "Ще не починали сьогодні"}</small>
+          <div className="attentionTop"><span>Обсяг добірки</span><b>{totalMinutes} хв</b></div>
+          <small>{materialCount(feed.length)} із чітким кінцем</small>
         </div>
         <div className="sideBottom"><span className="statusDot" /> Усе працює спокійно</div>
       </aside>
@@ -984,27 +1146,34 @@ export function StrichkaApp() {
         {view === "feed" && (
           <>
             <header className="feedHeader">
-              <div><div className="feedDate">{todayLabel}</div><h1>Сьогодні у Стрічці</h1><p>{feed.length ? `${feed.length} матеріалів · приблизно ${totalMinutes} хв` : "Добірка відповідає лише вашим правилам"}</p></div>
-              <div className="sourceStack" aria-label={`${selectedPlatforms.length} підключених джерела`}>
+              <div><div className="feedDate">{todayLabel}</div><h1>Сьогодні у Стрічці</h1><p>{feed.length ? `${materialCount(feed.length)} · приблизно ${totalMinutes} хв` : "Добірка відповідає лише вашим правилам"}</p></div>
+              <div className="sourceStack" aria-label={`${selectedPlatforms.length} ${pluralizeUk(selectedPlatforms.length, "підключене джерело", "підключені джерела", "підключених джерел")}`}>
                 {selectedPlatforms.map((id) => <PlatformBadge key={id} id={id} small />)}<span>{selectedPlatforms.length}</span>
               </div>
             </header>
 
             {feed.length > 0 ? (
               <>
+                {showSourceUpgrade && (
+                  <section className="sourceUpgradeBanner" aria-label="Нові джерела">
+                    <div className="sourceUpgradeBadges"><PlatformBadge id="pinterest" /><PlatformBadge id="telegram" /></div>
+                    <div><span className="eyebrow">Нові джерела</span><h2>Додати Pinterest і Telegram?</h2><p>Вони з’являться у цій самій вертикальній Стрічці. Ваші попередні налаштування не змінено без дозволу.</p></div>
+                    <div className="sourceUpgradeActions"><button className="primaryButton" onClick={enableNewSources}>Додати до Стрічки</button><button onClick={() => setShowSourceUpgrade(false)}>Не зараз</button></div>
+                  </section>
+                )}
                 <section className="sessionBanner">
                   <div className="timeRing" style={{ "--ring": `${Math.min(totalMinutes / dailyLimit * 100, 100)}%` } as React.CSSProperties}><span><b>{totalMinutes}</b><small>хв</small></span></div>
-                  <div><span className="eyebrow">Ваша добірка готова</span><h2>Один спокійний підхід</h2><p>Матеріали вже відібрані. Стрічка має чіткий кінець.</p></div>
-                  <button className="primaryButton" onClick={() => setSessionIndex(0)}>Почати <span>→</span></button>
+                  <div><span className="eyebrow">Ваша добірка готова</span><h2>Одна спільна Стрічка</h2><p>Усі джерела змішані зверху вниз, а вміст кожного матеріалу закритий.</p></div>
+                  <button className="primaryButton" onClick={() => document.getElementById("daily-feed")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Гортати <span>↓</span></button>
                 </section>
 
-                <div className="libraryPrompt"><span><b>{catalog.length} відео у бібліотеці</b><small>Знайдіть матеріал за темою, автором або ключовим словом.</small></span><button onClick={() => setView("search")}>Відкрити пошук <span>→</span></button></div>
+                <div className="libraryPrompt"><span><b>{materialCount(catalog.length)} у бібліотеці</b><small>YouTube, Pinterest і Telegram — в одному пошуку та одній вертикальній Стрічці.</small></span><button onClick={() => setView("search")}>Відкрити пошук <span>→</span></button></div>
 
-                <section className="materialFeed" aria-live="polite">
+                <section className="materialFeed" id="daily-feed" aria-live="polite">
                   <span className="feedRibbon" aria-hidden="true" />
                   {feed.map((item, index) => (
                     <article className="materialCard" key={item.id} style={{ "--delay": `${index * 45}ms` } as React.CSSProperties}>
-                      <MaterialArtwork item={item} onOpen={() => setOpenId(item.id)} />
+                      <ConcealedPreview item={item} onOpen={() => setOpenId(item.id)} />
                       <div className="materialBody">
                         <div className="topicLabel">{item.topic}</div>
                         <div className="materialMeta"><PlatformBadge id={item.platform} small /><span>{platforms.find((p) => p.id === item.platform)?.name}</span><i /> <span>{item.author}</span><i /> <span>{item.duration}</span></div>
@@ -1012,7 +1181,7 @@ export function StrichkaApp() {
                         <p>{item.description}</p>
                         <button className="whyButton" onClick={() => setReasonId(item.id)}>◎ Чому це тут?</button>
                         <div className="cardActions">
-                          <button className="openButton" onClick={() => setOpenId(item.id)}>Відкрити матеріал <span>↗</span></button>
+                          <button className="openButton" onClick={() => setOpenId(item.id)}>Розкрити матеріал <span>→</span></button>
                           <button className={saved.includes(item.id) ? "saveButton saved" : "saveButton"} onClick={() => toggleSaved(item.id)} aria-label={saved.includes(item.id) ? "Видалити зі збережених" : "Зберегти матеріал"}>{saved.includes(item.id) ? "◆" : "◇"}</button>
                           <button className="moreButton" onClick={() => hideMaterial(item.id)} aria-label="Показувати менше такого">•••</button>
                         </div>
@@ -1023,19 +1192,19 @@ export function StrichkaApp() {
                     <span className="endLoop" aria-hidden="true"><i /><i /></span>
                     <h2>На сьогодні все</h2>
                     <p>Решту часу залишаємо вам.</p>
-                    <button onClick={() => setView("search")}>Знайти інше відео</button>
+                    <button onClick={() => setView("search")}>Знайти інший матеріал</button>
                   </div>
                 </section>
               </>
             ) : (
-              <section className="emptyState"><span className="endLoop"><i /><i /></span><h2>Сьогодні нічого зайвого</h2><p>Нових матеріалів, які відповідають вашим темам і джерелам, немає. Ми не підмішуватимемо випадкове.</p><button className="primaryButton" onClick={() => setView("settings")}>Перевірити налаштування</button></section>
+              <section className="emptyState"><span className="endLoop"><i /><i /></span><h2>Сьогодні нічого зайвого</h2><p>Нових матеріалів, які відповідають вашим темам, джерелам і форматам, немає. Ми не підмішуватимемо випадкове.</p><button className="primaryButton" onClick={() => setView("settings")}>Перевірити налаштування</button></section>
             )}
           </>
         )}
 
         {view === "search" && (
           <section className="secondaryView libraryView">
-            <header><span className="feedDate">Перевірені джерела</span><h1>Бібліотека відео</h1><p>{catalog.length} матеріалів у шести темах. Пошук працює без авторизації.</p></header>
+            <header><span className="feedDate">Ваші теми у різних джерелах</span><h1>Бібліотека та пошук</h1><p>{materialCount(catalog.length)} з YouTube, Pinterest і Telegram. Сам вміст усюди прихований до натискання.</p></header>
 
             <form className="librarySearch" role="search" onSubmit={(event) => event.preventDefault()}>
               <label htmlFor="video-search">Що ви хочете знайти?</label>
@@ -1054,7 +1223,7 @@ export function StrichkaApp() {
 
             <div className="libraryResultHeader">
               <div><span>{searchQuery ? "Результати пошуку" : libraryFilter === "mine" ? "Для ваших тем" : "Огляд бібліотеки"}</span><h2>{searchQuery ? `«${searchQuery}»` : libraryFilter === "all" ? "Усі перевірені відео" : libraryFilter === "mine" ? "Те, що відповідає вашим інтересам" : libraryFilter}</h2></div>
-              <span role="status">Знайдено {libraryResults.length} відео</span>
+              <span role="status">Знайдено {materialCount(libraryResults.length)}</span>
             </div>
 
             {visibleLibraryResults.length > 0 ? (
@@ -1068,29 +1237,50 @@ export function StrichkaApp() {
               <section className="emptyState libraryEmpty"><span>⌕</span><h2>За цим запитом нічого не знайдено</h2><p>Спробуйте коротший запит або відкрийте пошук в усіх темах.</p><div><button className="primaryButton" onClick={() => chooseLibraryFilter("all")}>Шукати в усіх темах</button><button onClick={() => updateSearchQuery("")}>Очистити пошук</button></div></section>
             )}
 
-            <div className="externalSearchCard">
-              <span>Потрібно ще більше?</span>
-              <div><h2>Пошук по всьому YouTube</h2><p>Відкриється окремо. Запит буде передано YouTube лише після натискання.</p></div>
-              <a href={externalSearchUrl} target="_blank" rel="noopener noreferrer">Шукати на YouTube <span>↗</span></a>
-            </div>
+            <section className="networkSearch" aria-labelledby="network-search-title">
+              <header>
+                <span>Потрібно ще більше?</span>
+                <h2 id="network-search-title">Пошук у соціальних мережах</h2>
+                <p>Запит «{effectiveSearchTerm}» буде передано або скопійовано лише після вашого натискання.</p>
+              </header>
+              <div className="networkSearchGrid">
+                <article className={`networkSearchCard network-youtube ${selectedPlatforms.includes("youtube") ? "selected" : ""}`}>
+                  <div className="networkSearchTop"><PlatformBadge id="youtube" /><span><b>YouTube</b><small>Відео з усього YouTube</small></span></div>
+                  <button className="networkSourceToggle" onClick={() => togglePlatform("youtube")}>{selectedPlatforms.includes("youtube") ? "✓ У моїх джерелах" : "+ Додати до джерел"}</button>
+                  <a href={youtubeSearchUrl} target="_blank" rel="noopener noreferrer">Шукати на YouTube <span>↗</span></a>
+                </article>
+                <article className={`networkSearchCard network-pinterest ${selectedPlatforms.includes("pinterest") ? "selected" : ""}`}>
+                  <div className="networkSearchTop"><PlatformBadge id="pinterest" /><span><b>Pinterest</b><small>Піни, ідеї та відео</small></span></div>
+                  <button className="networkSourceToggle" onClick={() => togglePlatform("pinterest")}>{selectedPlatforms.includes("pinterest") ? "✓ У моїх джерелах" : "+ Додати до джерел"}</button>
+                  <a href={pinterestSearchUrl} target="_blank" rel="noopener noreferrer">Шукати у Pinterest <span>↗</span></a>
+                </article>
+                <article className={`networkSearchCard network-telegram ${selectedPlatforms.includes("telegram") ? "selected" : ""}`}>
+                  <div className="networkSearchTop"><PlatformBadge id="telegram" /><span><b>Telegram</b><small>Канали, дописи та відео</small></span></div>
+                  <button className="networkSourceToggle" onClick={() => togglePlatform("telegram")}>{selectedPlatforms.includes("telegram") ? "✓ У моїх джерелах" : "+ Додати до джерел"}</button>
+                  <a href="tg://chats/search" onClick={() => void copyTelegramTerm(effectiveSearchTerm)}>Скопіювати й відкрити <span>↗</span></a>
+                  <a className="networkWebFallback" href="https://web.telegram.org/k/" target="_blank" rel="noopener noreferrer">Відкрити Telegram Web</a>
+                </article>
+              </div>
+              <p className="networkDisclosure">Після переходу діють правила відповідної платформи; вона може показувати власну рекламу або попросити увійти.</p>
+            </section>
           </section>
         )}
 
         {view === "saved" && (
           <section className="secondaryView">
             <header><span className="feedDate">Ваш вибір</span><h1>Збережене</h1><p>Матеріали, до яких ви вирішили повернутися самі.</p></header>
-            {savedItems.length ? <div className="savedList">{savedItems.map((item) => <article key={item.id}><MaterialArtwork item={item} onOpen={() => setOpenId(item.id)} /><div><span>{item.topic} · {item.duration}</span><h2>{item.title}</h2><p>{item.author}</p><button onClick={() => setOpenId(item.id)}>Відкрити <span>↗</span></button><button onClick={() => toggleSaved(item.id)}>Прибрати</button></div></article>)}</div> : <div className="emptyState compactEmpty"><span>◇</span><h2>Тут поки порожньо</h2><p>Зберігайте лише те, до чого справді хочете повернутися самі.</p><button className="primaryButton" onClick={() => setView("feed")}>Повернутися до Стрічки</button></div>}
+            {savedItems.length ? <div className="savedList">{savedItems.map((item) => <article key={item.id}><ConcealedPreview item={item} onOpen={() => setOpenId(item.id)} compact /><div><span>{item.topic} · {item.duration}</span><h2>{item.title}</h2><p>{item.author}</p><button onClick={() => setOpenId(item.id)}>Розкрити <span>→</span></button><button onClick={() => toggleSaved(item.id)}>Прибрати</button></div></article>)}</div> : <div className="emptyState compactEmpty"><span>◇</span><h2>Тут поки порожньо</h2><p>Зберігайте лише те, до чого справді хочете повернутися самі.</p><button className="primaryButton" onClick={() => setView("feed")}>Повернутися до Стрічки</button></div>}
           </section>
         )}
 
         {view === "settings" && (
           <section className="secondaryView settingsView">
             <header><span className="feedDate">Ваші правила</span><h1>Налаштування</h1><p>Стрічка змінюється лише тоді, коли ви змінюєте ці межі.</p></header>
-            <div className="settingsSection"><div><h2>Джерела</h2><p>YouTube уже доступний. Інші мережі потребують офіційного підключення.</p></div><div className="settingsPlatforms">{platforms.map((item) => <button key={item.id} className={selectedPlatforms.includes(item.id) ? "active" : ""} disabled={!item.available} onClick={() => togglePlatform(item.id)}><PlatformBadge id={item.id} small /><span>{item.name}</span><i>{item.available ? (selectedPlatforms.includes(item.id) ? "Увімкнено" : "Вимкнено") : "Потребує API"}</i></button>)}</div></div>
+            <div className="settingsSection"><div><h2>Джерела</h2><p>YouTube, Pinterest і Telegram змішуються в одній вертикальній Стрічці. Сам вміст лишається прихованим.</p></div><div className="settingsPlatforms">{platforms.map((item) => <button key={item.id} className={selectedPlatforms.includes(item.id) ? "active" : ""} disabled={!item.available} onClick={() => togglePlatform(item.id)}><PlatformBadge id={item.id} small /><span>{item.name}</span><i>{item.available ? (selectedPlatforms.includes(item.id) ? "У Стрічці" : "Вимкнено") : "Потребує API"}</i></button>)}</div></div>
             <div className="settingsSection"><div><h2>Теми</h2><p>Виберіть, чому саме приділяти увагу.</p></div><div className="topicChips settingsTopics">{topicOptions.map((topic) => <button key={topic} className={selectedTopics.includes(topic) ? "active" : ""} onClick={() => toggleTopic(topic)}><span>{selectedTopics.includes(topic) ? "✓" : "+"}</span>{topic}</button>)}{selectedTopics.filter((topic) => !topicOptions.includes(topic)).map((topic) => <button key={topic} className="active" onClick={() => toggleTopic(topic)}><span>✓</span>{topic}</button>)}</div></div>
-            <div className="settingsSection"><div><h2>Межа уваги</h2><p>Добірка не перевищить цей час.</p></div><div className="inlineTimes">{[10, 20, 30].map((time) => <button key={time} className={dailyLimit === time ? "active" : ""} onClick={() => setDailyLimit(time)}>{time} хв</button>)}</div><label className="toggleRow"><span><b>Жорстка зупинка</b><small>Не продовжувати добірку автоматично</small></span><input type="checkbox" checked={hardStop} onChange={() => setHardStop((current) => !current)} /><i /></label></div>
+            <div className="settingsSection"><div><h2>Межа уваги</h2><p>Добірка не перевищить цей час і завершиться без автопродовження.</p></div><div className="inlineTimes">{[10, 20, 30].map((time) => <button key={time} className={dailyLimit === time ? "active" : ""} onClick={() => setDailyLimit(time)}>{time} хв</button>)}</div></div>
             {!isStandalone && <div className="settingsSection installSettings"><div><h2>Встановити на телефон</h2><p>Додайте Стрічку на головний екран — вона відкриватиметься як окремий застосунок.</p></div><button className="primaryButton" onClick={requestInstall}>{installPrompt ? "Встановити" : "Показати інструкцію"}</button></div>}
-            <div className="settingsSection aboutSettings"><div><h2>Про цю версію</h2><p>GitHub-версія працює без авторизації, містить бібліотеку з {catalog.length} перевірених YouTube-відео та локальний пошук. Підключення Instagram, TikTok і Facebook потребуватиме дозволів та API кожної платформи.</p></div><button className="dangerText" onClick={resetApp}>Пройти налаштування спочатку</button></div>
+            <div className="settingsSection aboutSettings"><div><h2>Про цю версію</h2><p>GitHub-версія працює без авторизації та містить {catalog.length} матеріали з YouTube, Pinterest і Telegram. Зовнішні прев’ю не завантажуються: вміст відкривається лише після вашої дії. Instagram, TikTok і Facebook потребуватимуть дозволів та API.</p></div><button className="dangerText" onClick={resetApp}>Пройти налаштування спочатку</button></div>
           </section>
         )}
       </section>
@@ -1098,7 +1288,7 @@ export function StrichkaApp() {
       <aside className="rightRail">
         <div className="rightRailTop"><span>Чому спокійно</span><i>○</i></div>
         <h3>Ви керуєте відбором</h3>
-        <ul><li><span>✓</span>Лише обрані теми</li><li><span>✓</span>Без власної рекламної стрічки</li><li><span>✓</span>Жодного нескінченного скролу</li></ul>
+        <ul><li><span>✓</span>Лише обрані теми</li><li><span>✓</span>Вміст прихований до відкриття</li><li><span>✓</span>Жодного автозапуску</li></ul>
         <div className="ruleCard"><span>Сьогоднішній баланс</span><div><b>35%</b><i><em style={{ width: "35%" }} /></i><small>Здоров’я</small></div><div><b>30%</b><i><em style={{ width: "30%" }} /></i><small>Фінанси</small></div><div><b>20%</b><i><em style={{ width: "20%" }} /></i><small>Історія</small></div><div><b>15%</b><i><em style={{ width: "15%" }} /></i><small>Інше</small></div></div>
         <button className="editRules" onClick={() => setView("settings")}>Змінити правила →</button>
       </aside>
@@ -1121,29 +1311,12 @@ export function StrichkaApp() {
         <div className="viewerOverlay" role="dialog" aria-modal="true" aria-labelledby="viewer-title">
           <header><Brand compact /><span>Режим без відволікань</span><button onClick={() => setOpenId(null)}>Закрити ×</button></header>
           <div className="viewerContent">
-            <MaterialMedia key={activeMaterial.id} item={activeMaterial} />
+            <MaterialMedia key={activeMaterial.id} item={activeMaterial} onTelegramOpen={(term) => void copyTelegramTerm(term)} />
             <div className="viewerMeta"><span>{activeMaterial.topic}</span><p><PlatformBadge id={activeMaterial.platform} small /> {platforms.find((p) => p.id === activeMaterial.platform)?.name} · {activeMaterial.author} · {activeMaterial.duration}</p></div>
             <h2 id="viewer-title">{activeMaterial.title}</h2>
             <p>{activeMaterial.description}</p>
             <button className="primaryButton" onClick={() => { toggleSaved(activeMaterial.id); setOpenId(null); }}>Зберегти на потім</button>
           </div>
-        </div>
-      )}
-
-      {sessionIndex !== null && (
-        <div className="sessionOverlay" role="dialog" aria-modal="true" aria-label="Сесія Стрічки">
-          <header><Brand compact /><div className="sessionProgress"><span>Сесія · {Math.min(sessionIndex + 1, feed.length)} із {feed.length}</span><i><em style={{ width: `${Math.min((sessionIndex + 1) / feed.length * 100, 100)}%` }} /></i></div><button onClick={() => setSessionIndex(null)}>Завершити</button></header>
-          {sessionItem ? (
-            <div className="sessionContent">
-              <div className="sessionCounter"><span>Зараз</span><b>{sessionItem.duration}</b></div>
-              <MaterialMedia key={sessionItem.id} item={sessionItem} />
-              <div className="viewerMeta"><span>{sessionItem.topic}</span><p><PlatformBadge id={sessionItem.platform} small /> {sessionItem.author}</p></div>
-              <h2>{sessionItem.title}</h2>
-              <p>{sessionItem.description}</p>
-              <div className="sessionPause">Наступний матеріал не запуститься сам.</div>
-              <div className="sessionControls"><button disabled={sessionIndex === 0} onClick={() => setSessionIndex((current) => Math.max((current ?? 0) - 1, 0))}>← Назад</button><button className="primaryButton" onClick={() => setSessionIndex((current) => (current ?? 0) + 1)}>Матеріал переглянуто <span>→</span></button></div>
-            </div>
-          ) : <div className="sessionDone"><span className="endLoop"><i /><i /></span><div className="stepKicker">Сесію завершено</div><h2>На сьогодні достатньо</h2><p>{feed.length} матеріалів · {totalMinutes} хвилин уваги до важливого.</p><div className="doneTopics">{Array.from(new Set(feed.map((item) => item.topic))).slice(0, 3).map((topic) => <span key={topic}>{topic}</span>)}</div><button className="primaryButton" onClick={() => { setUsedMinutes(totalMinutes); setSessionIndex(null); }}>Закрити Стрічку</button><small>Решту часу залишаємо вам.</small></div>}
         </div>
       )}
 

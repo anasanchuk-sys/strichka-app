@@ -8,7 +8,7 @@ export function normalizeSearchText(value) {
 }
 
 /**
- * @typedef {{ id: number, title: string, author: string, topic: string, description: string, keywords?: readonly string[] }} SearchMaterial
+ * @typedef {{ id: number, title: string, author: string, topic: string, description: string, platform?: string, keywords?: readonly string[] }} SearchMaterial
  */
 
 /**
@@ -29,9 +29,10 @@ export function searchCatalog(items, options = {}) {
       const title = normalizeSearchText(item.title);
       const author = normalizeSearchText(item.author);
       const topic = normalizeSearchText(item.topic);
+      const platform = normalizeSearchText(item.platform);
       const description = normalizeSearchText(item.description);
       const keywords = normalizeSearchText(item.keywords?.join(" "));
-      const haystack = `${title} ${author} ${topic} ${description} ${keywords}`;
+      const haystack = `${title} ${author} ${topic} ${platform} ${description} ${keywords}`;
 
       if (tokens.some((token) => !haystack.includes(token))) return null;
 
@@ -39,10 +40,12 @@ export function searchCatalog(items, options = {}) {
       if (normalizedQuery && title.includes(normalizedQuery)) score += 90;
       if (normalizedQuery && topic.includes(normalizedQuery)) score += 55;
       if (normalizedQuery && author.includes(normalizedQuery)) score += 35;
+      if (normalizedQuery && platform.includes(normalizedQuery)) score += 30;
       for (const token of tokens) {
         if (title.includes(token)) score += 24;
         if (topic.includes(token)) score += 16;
         if (author.includes(token)) score += 12;
+        if (platform.includes(token)) score += 10;
         if (keywords.includes(token)) score += 9;
         if (description.includes(token)) score += 4;
       }

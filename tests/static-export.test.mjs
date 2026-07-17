@@ -101,6 +101,56 @@ test("applies platform, topic, format and time rules without exceeding the daily
   assert.deepEqual(textFeed.map((item) => item.id), [3]);
 });
 
+test("interleaves selected sources in one deterministic vertical feed", () => {
+  const items = [
+    { id: 1, platform: "youtube", topic: "Наука", format: "Відео", minutes: 2, title: "Y1" },
+    { id: 2, platform: "youtube", topic: "Фінанси", format: "Відео", minutes: 2, title: "Y2" },
+    { id: 3, platform: "pinterest", topic: "Наука", format: "Дописи", minutes: 2, title: "P1" },
+    { id: 4, platform: "pinterest", topic: "Фінанси", format: "Дописи", minutes: 2, title: "P2" },
+    { id: 5, platform: "telegram", topic: "Наука", format: "Дописи", minutes: 2, title: "T1" },
+    { id: 6, platform: "telegram", topic: "Фінанси", format: "Дописи", minutes: 2, title: "T2" },
+    { id: 7, platform: "instagram", topic: "Наука", format: "Дописи", minutes: 1, title: "I1" },
+    { id: 8, platform: "pinterest", topic: "Наука", format: "Дописи", minutes: 0, title: "Search shortcut", feedEligible: false },
+  ];
+  const rules = {
+    selectedPlatforms: ["youtube", "pinterest", "telegram"],
+    selectedTopics: ["Наука", "Фінанси"],
+    selectedFormats: ["Довгі відео", "Дописи"],
+    hidden: [],
+    dailyLimit: 12,
+    rotationKey: "2026-07-17",
+  };
+
+  const first = buildDailyFeed(items, rules);
+  const repeated = buildDailyFeed(items, rules);
+
+  assert.deepEqual(first.map((item) => item.platform), ["youtube", "pinterest", "telegram", "youtube", "pinterest", "telegram"]);
+  assert.deepEqual(first.map((item) => item.id), repeated.map((item) => item.id));
+  assert.ok(first.reduce((total, item) => total + item.minutes, 0) <= rules.dailyLimit);
+  assert.ok(first.every((item) => item.platform !== "instagram"));
+  assert.ok(first.every((item) => item.feedEligible !== false));
+});
+
+test("reserves a fitting item for every active source before filling the time budget", () => {
+  const items = [
+    { id: 1, platform: "youtube", topic: "Наука", format: "Відео", minutes: 10 },
+    { id: 2, platform: "youtube", topic: "Наука", format: "Коротке відео", minutes: 1 },
+    { id: 3, platform: "pinterest", topic: "Наука", format: "Дописи", minutes: 2 },
+    { id: 4, platform: "telegram", topic: "Наука", format: "Дописи", minutes: 2 },
+  ];
+  const feed = buildDailyFeed(items, {
+    selectedPlatforms: ["youtube", "pinterest", "telegram"],
+    selectedTopics: ["Наука"],
+    selectedFormats: ["Короткі відео", "Довгі відео", "Дописи"],
+    hidden: [],
+    dailyLimit: 10,
+    rotationKey: "2026-07-17",
+  });
+
+  assert.deepEqual(new Set(feed.map((item) => item.platform)), new Set(["youtube", "pinterest", "telegram"]));
+  assert.ok(feed.reduce((total, item) => total + item.minutes, 0) <= 10);
+});
+
 test("rotates a topic catalog deterministically and matches custom interests", () => {
   const items = [
     { id: 1, platform: "youtube", topic: "Наука", title: "Космос", author: "NASA", description: "Телескоп", keywords: ["астрономія"], format: "Відео", minutes: 3 },
@@ -137,15 +187,40 @@ test("searches the catalog by Ukrainian text, author, topic and keywords", () =>
   assert.deepEqual(searchCatalog(items, { query: "khan бюджет" }).map((item) => item.id), [2]);
   assert.deepEqual(searchCatalog(items, { query: "Київ", topics: ["Українська історія"] }).map((item) => item.id), [3]);
   assert.deepEqual(searchCatalog(items, { query: "бюджет", hidden: [2] }), []);
+
+  const socialItems = [
+    { id: 4, platform: "pinterest", title: "Схеми світла", author: "Adobe", topic: "Фотографія", description: "Публічна дошка", keywords: [] },
+    { id: 5, platform: "telegram", title: "Фінансова грамотність", author: "НБУ", topic: "Фінанси", description: "Публічний допис", keywords: [] },
+  ];
+  assert.deepEqual(searchCatalog(socialItems, { query: "telegram" }).map((item) => item.id), [5]);
 });
 
-test("renders the finite searchable library in the application source", async () => {
+test("renders the finite library and cross-network search in the application source", async () => {
   const source = await readFile(new URL("../app/strichka-app.tsx", import.meta.url), "utf8");
 
-  assert.match(source, /Бібліотека відео/);
+  assert.match(source, /Бібліотека та пошук/);
   assert.match(source, /role="search"/);
   assert.match(source, /Мої теми/);
   assert.match(source, /Показати ще/);
-  assert.match(source, /Пошук по всьому YouTube/);
+  assert.match(source, /Пошук у соціальних мережах/);
+  assert.match(source, /id: "pinterest"[^\n]+available: true[^\n]+access: "search"/);
+  assert.match(source, /id: "telegram"[^\n]+available: true[^\n]+access: "search"/);
+  assert.match(source, /https:\/\/www\.pinterest\.com\/search\/pins\/\?q=\$\{encodeURIComponent\(effectiveSearchTerm\)\}/);
+  assert.match(source, /href="tg:\/\/chats\/search"/);
+  assert.match(source, /navigator\.clipboard\.writeText\(term\)/);
+  assert.match(source, /https:\/\/web\.telegram\.org\/k\//);
+  assert.match(source, /https:\/\/t\.me\/mozofficial\/2686/);
+  assert.match(source, /https:\/\/t\.me\/nbu_ua\/2974/);
+  assert.match(source, /https:\/\/t\.me\/uinp_gov\/1335/);
+  assert.match(source, /https:\/\/gr\.pinterest\.com\/pin\/142567144445826469\//);
+  assert.match(source, /feedEligible: Boolean\(entry\.sourceUrl\)/);
+  assert.match(source, /Додати Pinterest і Telegram\?/);
+  assert.doesNotMatch(source, /client_secret|access_token|bot_token|api_hash/i);
   assert.match(source, /aria-current=/);
+
+  const feedStart = source.indexOf('<section className="materialFeed"');
+  const feedEnd = source.indexOf('<div className="endOfFeed">', feedStart);
+  const feedSource = source.slice(feedStart, feedEnd);
+  assert.match(feedSource, /<ConcealedPreview/);
+  assert.doesNotMatch(feedSource, /<MaterialMedia|<iframe|<img/);
 });
