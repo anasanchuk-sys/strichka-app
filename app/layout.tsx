@@ -8,7 +8,7 @@ const publicUrl = "https://anasanchuk-sys.github.io/strichka-app/";
 export const metadata: Metadata = {
   metadataBase: new URL(publicUrl),
   title: "Стрічка — менше шуму, більше вашого",
-  description: "Кінцева добірка перевірених YouTube-відео за темами, форматами й часом, які ви обрали самі.",
+  description: "Персональна добірка та пошук у бібліотеці перевірених YouTube-відео без реклами й нескінченного скролу.",
   applicationName: "Стрічка",
   manifest: `${basePath}/manifest.webmanifest`,
   appleWebApp: {
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     locale: "uk_UA",
     siteName: "Стрічка",
     title: "Менше шуму. Більше вашого.",
-    description: "Без власної рекламної стрічки, нескінченного скролу й випадкових тем.",
+    description: "Добірка та пошук перевірених відео без власної реклами, нескінченного скролу й випадкових тем.",
     images: [{
       url: `${publicUrl}og.png`,
       width: 1200,
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Стрічка — менше шуму, більше вашого",
-    description: "Кінцева добірка матеріалів за вашими правилами.",
+    description: "Кінцева добірка та пошук відео за вашими правилами.",
     images: [`${publicUrl}og.png`],
   },
 };

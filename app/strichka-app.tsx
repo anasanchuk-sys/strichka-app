@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { buildDailyFeed } from "./feed-rules.mjs";
+import { searchCatalog } from "./search-rules.mjs";
 
 type PlatformId = "youtube" | "instagram" | "tiktok" | "facebook";
-type ViewId = "feed" | "saved" | "settings";
+type ViewId = "feed" | "search" | "saved" | "settings";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -26,6 +27,7 @@ type Material = {
   mark: string;
   sourceUrl: string;
   youtubeId?: string;
+  keywords?: string[];
   why: string[];
 };
 
@@ -55,6 +57,46 @@ const topicOptions = [
 
 const formatOptions = ["Короткі відео", "Довгі відео", "Дописи", "Статті й посилання"];
 
+function catalogVideo(entry: {
+  id: number;
+  youtubeId: string;
+  author: string;
+  topic: string;
+  title: string;
+  description: string;
+  durationSeconds: number;
+  palette: string;
+  mark: string;
+  keywords: string[];
+}): Material {
+  const minutes = Math.max(1, Math.ceil(entry.durationSeconds / 60));
+  const wholeMinutes = Math.floor(entry.durationSeconds / 60);
+  const seconds = entry.durationSeconds % 60;
+  const duration = wholeMinutes ? `${wholeMinutes} хв${seconds ? ` ${seconds} с` : ""}` : `${seconds} с`;
+
+  return {
+    id: entry.id,
+    platform: "youtube",
+    author: entry.author,
+    topic: entry.topic,
+    title: entry.title,
+    description: entry.description,
+    minutes,
+    duration,
+    format: entry.durationSeconds <= 60 ? "Коротке відео" : "Відео",
+    palette: entry.palette,
+    mark: entry.mark,
+    sourceUrl: `https://www.youtube.com/watch?v=${entry.youtubeId}`,
+    youtubeId: entry.youtubeId,
+    keywords: entry.keywords,
+    why: [
+      `Відповідає темі «${entry.topic}».`,
+      `Джерело — ${entry.author}.`,
+      "Відео перевірене й доступне у вбудованому програвачі.",
+    ],
+  };
+}
+
 const catalog: Material[] = [
   {
     id: 1,
@@ -70,6 +112,7 @@ const catalog: Material[] = [
     mark: "Zz",
     sourceUrl: "https://www.youtube.com/watch?v=dqONk48l5vY",
     youtubeId: "dqONk48l5vY",
+    keywords: ["сон", "недосипання", "мозок", "відпочинок", "здоров’я", "sleep"],
     why: [
       "Відповідає вашій темі «Здоров’я без міфів».",
       "Відео доступне у вбудованому програвачі YouTube.",
@@ -90,6 +133,7 @@ const catalog: Material[] = [
     mark: "50/30/20",
     sourceUrl: "https://www.youtube.com/watch?v=LKxOamnP8J4",
     youtubeId: "LKxOamnP8J4",
+    keywords: ["бюджет", "гроші", "витрати", "заощадження", "50 30 20", "фінанси"],
     why: [
       "Збігається з темою «Особисті фінанси».",
       "Матеріал опублікований освітнім каналом Khan Academy.",
@@ -110,6 +154,7 @@ const catalog: Material[] = [
     mark: "1811",
     sourceUrl: "https://www.youtube.com/watch?v=Jhdnh_D0RYM",
     youtubeId: "Jhdnh_D0RYM",
+    keywords: ["Київ", "Києва", "Поділ", "пожежа", "1811", "історія міста"],
     why: [
       "Ви обрали тему «Українська історія».",
       "Відео триває менше хвилини й відкривається прямо у Стрічці.",
@@ -130,6 +175,7 @@ const catalog: Material[] = [
     mark: "f/4",
     sourceUrl: "https://www.youtube.com/watch?v=IGO8nU52LYM",
     youtubeId: "IGO8nU52LYM",
+    keywords: ["фотографія", "портрет", "світло", "вікно", "відбивач", "камера"],
     why: [
       "Матеріал відповідає темі «Фотографія».",
       "Це практичний розбір світла, а не нескінченна добірка техніки.",
@@ -150,6 +196,7 @@ const catalog: Material[] = [
     mark: "5×",
     sourceUrl: "https://www.youtube.com/watch?v=MwlvWnmuJ7w",
     youtubeId: "MwlvWnmuJ7w",
+    keywords: ["англійська", "фрази", "розмова", "I am not sure", "speaking"],
     why: [
       "Збігається з темою «Англійська мова».",
       "Формат зручний для дуже короткої паузи.",
@@ -170,6 +217,7 @@ const catalog: Material[] = [
     mark: "∞",
     sourceUrl: "https://www.youtube.com/watch?v=1__KBHIo_xs",
     youtubeId: "1__KBHIo_xs",
+    keywords: ["наука", "космос", "James Webb", "телескоп", "Стовпи творіння", "астрономія"],
     why: [
       "Відповідає вашій темі «Наука».",
       "Джерело — офіційний канал телескопа James Webb.",
@@ -190,6 +238,7 @@ const catalog: Material[] = [
     mark: "НБУ",
     sourceUrl: "https://www.youtube.com/watch?v=DZCse6jE7oU",
     youtubeId: "DZCse6jE7oU",
+    keywords: ["НБУ", "банк", "банківська система", "гроші", "фінансова грамотність", "Україна"],
     why: [
       "Продовжує вашу тему «Особисті фінанси».",
       "Джерело — освітній канал Національного банку України.",
@@ -210,12 +259,181 @@ const catalog: Material[] = [
     mark: "1≠100",
     sourceUrl: "https://www.youtube.com/watch?v=V2EMuoM5IX4",
     youtubeId: "V2EMuoM5IX4",
+    keywords: ["психологія", "рішення", "когнітивні упередження", "мислення", "поведінка", "наука"],
     why: [
       "Матеріал відповідає темі «Наука».",
       "TED-Ed пояснює поняття на одному завершеному прикладі.",
       "Матеріал не запускається автоматично.",
     ],
   },
+  catalogVideo({
+    id: 9, youtubeId: "eEWa7cpiyD8", author: "TED-Ed", topic: "Здоров’я без міфів",
+    title: "Чи справді потрібно робити 10 000 кроків щодня?",
+    description: "Науковий розбір того, чи є 10 000 кроків універсальною нормою щоденної активності.",
+    durationSeconds: 326, palette: "sage", mark: "10K",
+    keywords: ["здоров’я", "ходьба", "кроки", "активність", "фітнес", "10000 steps"],
+  }),
+  catalogVideo({
+    id: 10, youtubeId: "8V15Z-yyiVg", author: "TED-Ed", topic: "Здоров’я без міфів",
+    title: "Як розпізнати модну дієту",
+    description: "Як критично оцінити обіцянки популярних дієт та помітити тривожні ознаки.",
+    durationSeconds: 274, palette: "clay", mark: "5×",
+    keywords: ["здоров’я", "харчування", "дієта", "міфи", "fad diet", "нутриціологія"],
+  }),
+  catalogVideo({
+    id: 11, youtubeId: "b-uX6N4RZjg", author: "NHS", topic: "Здоров’я без міфів",
+    title: "Що означають п’ять порцій овочів і фруктів на день",
+    description: "Офіційне пояснення NHS щодо щоденної рекомендації овочів і фруктів.",
+    durationSeconds: 204, palette: "moss", mark: "5/D",
+    keywords: ["здоров’я", "харчування", "овочі", "фрукти", "NHS", "five a day"],
+  }),
+  catalogVideo({
+    id: 12, youtubeId: "hXiGOHamI5Y", author: "Mayo Clinic", topic: "Здоров’я без міфів",
+    title: "Шість способів підтримати мотивацію до руху",
+    description: "Практичні поради Mayo Clinic для регулярної фізичної активності.",
+    durationSeconds: 60, palette: "amber", mark: "6×",
+    keywords: ["здоров’я", "спорт", "вправи", "мотивація", "Mayo Clinic", "exercise"],
+  }),
+  catalogVideo({
+    id: 13, youtubeId: "k-RTEIaYvAg", author: "Khan Academy", topic: "Особисті фінанси",
+    title: "Спочатку заплати собі: базове правило заощаджень",
+    description: "Як спочатку відкладати частину доходу, а вже потім планувати решту витрат.",
+    durationSeconds: 238, palette: "clay", mark: "1st",
+    keywords: ["фінанси", "заощадження", "бюджет", "дохід", "pay yourself first", "Khan Academy"],
+  }),
+  catalogVideo({
+    id: 14, youtubeId: "jwML94IOW0s", author: "Khan Academy", topic: "Особисті фінанси",
+    title: "Що таке кредитний рейтинг",
+    description: "Коротке пояснення кредитного рейтингу та його впливу на умови кредитування.",
+    durationSeconds: 114, palette: "blue", mark: "CR",
+    keywords: ["фінанси", "кредит", "кредитний рейтинг", "борг", "credit score", "Khan Academy"],
+  }),
+  catalogVideo({
+    id: 15, youtubeId: "RLnKf6ojhzQ", author: "Національний банк України", topic: "Особисті фінанси",
+    title: "Золоті правила заощаджень",
+    description: "Базові правила, які допомагають сформувати звичку регулярно заощаджувати.",
+    durationSeconds: 51, palette: "moss", mark: "₴",
+    keywords: ["фінанси", "НБУ", "заощадження", "фінансова грамотність", "гроші", "резерв"],
+  }),
+  catalogVideo({
+    id: 16, youtubeId: "odpLMZ6QzHg", author: "Національний банк України", topic: "Особисті фінанси",
+    title: "Як розпізнати шахраїв і зберегти гроші",
+    description: "Поради Національного банку щодо шахрайських схем і захисту власних коштів.",
+    durationSeconds: 106, palette: "rose", mark: "SAFE",
+    keywords: ["фінанси", "НБУ", "шахрайство", "кібербезпека", "банківська картка", "захист грошей"],
+  }),
+  catalogVideo({
+    id: 17, youtubeId: "gKmgfu8KxEY", author: "Суспільне Новини", topic: "Українська історія",
+    title: "Історія України за три хвилини",
+    description: "Стислий огляд ключових періодів української історії від давнини до сучасності.",
+    durationSeconds: 183, palette: "blue", mark: "3′",
+    keywords: ["Україна", "історія", "Суспільне", "незалежність", "державність", "коротко"],
+  }),
+  catalogVideo({
+    id: 18, youtubeId: "38JRhvLdpdE", author: "Український інститут національної пам’яті", topic: "Українська історія",
+    title: "Історія України за 15 хвилин",
+    description: "Послідовний огляд української історії з українськими субтитрами.",
+    durationSeconds: 950, palette: "night", mark: "15′",
+    keywords: ["Україна", "історія", "УІНП", "національна пам’ять", "державність", "субтитри"],
+  }),
+  catalogVideo({
+    id: 19, youtubeId: "gdfsC6hr_xM", author: "Український інститут національної пам’яті", topic: "Українська історія",
+    title: "Українці — на захисті Європи",
+    description: "Історичний огляд внеску українців у захист Європи в різні періоди.",
+    durationSeconds: 358, palette: "moss", mark: "EU",
+    keywords: ["Україна", "історія", "Європа", "УІНП", "військова історія", "українці"],
+  }),
+  catalogVideo({
+    id: 20, youtubeId: "odcIbyc91Uo", author: "EdEra", topic: "Українська історія",
+    title: "Україна в умовах десталінізації",
+    description: "Навчальний огляд політичних і суспільних змін в Україні після смерті Сталіна.",
+    durationSeconds: 237, palette: "clay", mark: "1960",
+    keywords: ["Україна", "історія", "десталінізація", "СРСР", "ЗНО", "EdEra"],
+  }),
+  catalogVideo({
+    id: 21, youtubeId: "dq0h-fbfAhs", author: "Adobe Photography", topic: "Фотографія",
+    title: "Як працює витримка",
+    description: "Як витримка впливає на експозицію, різкість і передачу руху у фотографії.",
+    durationSeconds: 471, palette: "plum", mark: "1/250",
+    keywords: ["фотографія", "витримка", "експозиція", "рух", "shutter speed", "Adobe"],
+  }),
+  catalogVideo({
+    id: 22, youtubeId: "4mjxD7KbE6o", author: "Adobe Photography", topic: "Фотографія",
+    title: "Діафрагма і глибина різкості",
+    description: "Основи діафрагми: кількість світла, глибина різкості та вибір f-stop.",
+    durationSeconds: 369, palette: "sage", mark: "f/2.8",
+    keywords: ["фотографія", "діафрагма", "глибина різкості", "aperture", "f-stop", "Adobe"],
+  }),
+  catalogVideo({
+    id: 23, youtubeId: "Edvpu_939l4", author: "B&H Photo Video", topic: "Фотографія",
+    title: "ISO, витримка і діафрагма: трикутник експозиції",
+    description: "Стисле пояснення трьох головних налаштувань експозиції для початківців.",
+    durationSeconds: 211, palette: "amber", mark: "ISO",
+    keywords: ["фотографія", "ISO", "витримка", "діафрагма", "експозиція", "exposure triangle"],
+  }),
+  catalogVideo({
+    id: 24, youtubeId: "Qhf4pGA_R2c", author: "B&H Photo Video", topic: "Фотографія",
+    title: "П’ять прийомів композиції для вуличної фотографії",
+    description: "Практичні способи побудувати виразніший кадр на вулиці.",
+    durationSeconds: 265, palette: "blue", mark: "GRID",
+    keywords: ["фотографія", "композиція", "вулична фотографія", "street photography", "кадр", "B&H"],
+  }),
+  catalogVideo({
+    id: 25, youtubeId: "Y681hXWwhQY", author: "BBC Learning English", topic: "Англійська мова",
+    title: "The benefits of doing nothing — 6 Minute English",
+    description: "Практика аудіювання та лексики на тему відпочинку й продуктивності.",
+    durationSeconds: 379, palette: "amber", mark: "6′",
+    keywords: ["англійська", "BBC", "аудіювання", "лексика", "відпочинок", "6 Minute English"],
+  }),
+  catalogVideo({
+    id: 26, youtubeId: "K5GJt-CRiFk", author: "British Council", topic: "Англійська мова",
+    title: "Як перевірити, чи ви правильно зрозуміли англійською",
+    description: "Корисні фрази для уточнення та перевірки розуміння співрозмовника.",
+    durationSeconds: 218, palette: "sage", mark: "OK?",
+    keywords: ["англійська", "British Council", "розмова", "уточнення", "speaking", "understanding"],
+  }),
+  catalogVideo({
+    id: 27, youtubeId: "B5hSjY4-bAw", author: "VOA Learning English", topic: "Англійська мова",
+    title: "Everyday Grammar: Simple Present",
+    description: "Короткий урок про утворення та використання часу Simple Present.",
+    durationSeconds: 139, palette: "blue", mark: "PS",
+    keywords: ["англійська", "граматика", "Simple Present", "VOA", "дієслова", "present tense"],
+  }),
+  catalogVideo({
+    id: 28, youtubeId: "I4C2LeIx0OM", author: "Oxford Online English", topic: "Англійська мова",
+    title: "Скоромовки для кращої англійської вимови",
+    description: "Практика вимови за допомогою скоромовок і повторення складних звуків.",
+    durationSeconds: 319, palette: "rose", mark: "R/L",
+    keywords: ["англійська", "вимова", "скоромовки", "pronunciation", "tongue twisters", "Oxford"],
+  }),
+  catalogVideo({
+    id: 29, youtubeId: "nJ4d4QEDOYM", author: "NASA Science", topic: "Наука",
+    title: "Що таке чорна діра",
+    description: "NASA пояснює, як утворюються чорні діри та як учені їх досліджують.",
+    durationSeconds: 349, palette: "night", mark: "BH",
+    keywords: ["наука", "NASA", "космос", "чорна діра", "астрономія", "black hole"],
+  }),
+  catalogVideo({
+    id: 30, youtubeId: "XR1hqp9GR0Q", author: "NASA Science", topic: "Наука",
+    title: "Чому NASA досліджує кристали в космосі",
+    description: "Як мікрогравітація допомагає вирощувати й вивчати кристали.",
+    durationSeconds: 137, palette: "plum", mark: "◇",
+    keywords: ["наука", "NASA", "кристали", "мікрогравітація", "космос", "crystallization"],
+  }),
+  catalogVideo({
+    id: 31, youtubeId: "i0qjDZH-p7E", author: "CERN", topic: "Наука",
+    title: "Що таке CERN",
+    description: "Офіційне знайомство з прискорювачами частинок і фундаментальною фізикою.",
+    durationSeconds: 241, palette: "blue", mark: "CERN",
+    keywords: ["наука", "CERN", "фізика", "частинки", "колайдер", "прискорювач"],
+  }),
+  catalogVideo({
+    id: 32, youtubeId: "_Tuou_QcgxI", author: "NOAA Climate", topic: "Наука",
+    title: "Як працює Ель-Ніньйо",
+    description: "Коротке пояснення NOAA про вплив океану на погоду й клімат.",
+    durationSeconds: 127, palette: "sage", mark: "ENSO",
+    keywords: ["наука", "NOAA", "клімат", "океан", "погода", "El Niño"],
+  }),
 ];
 
 const storageKey = "strichka:v1";
@@ -286,6 +504,34 @@ function MaterialMedia({ item }: { item: Material }) {
   );
 }
 
+function LibraryCard({
+  item,
+  isSaved,
+  onOpen,
+  onToggleSaved,
+}: {
+  item: Material;
+  isSaved: boolean;
+  onOpen: () => void;
+  onToggleSaved: () => void;
+}) {
+  return (
+    <article className="libraryCard">
+      <MaterialArtwork item={item} onOpen={onOpen} />
+      <div className="libraryCardBody">
+        <div className="libraryCardMeta"><span>{item.topic}</span><i /> <span>{item.duration}</span></div>
+        <h2>{item.title}</h2>
+        <p className="libraryAuthor">{item.author}</p>
+        <p>{item.description}</p>
+        <div className="libraryCardActions">
+          <button className="openButton" onClick={onOpen}>Дивитися <span>▶</span></button>
+          <button className={isSaved ? "saveButton saved" : "saveButton"} onClick={onToggleSaved} aria-label={isSaved ? "Видалити зі збережених" : "Зберегти відео"}>{isSaved ? "◆" : "◇"}</button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 function Progress({ step }: { step: number }) {
   return (
     <div className="setupProgress" aria-label={`Крок ${step} з 5`}>
@@ -340,6 +586,10 @@ export function StrichkaApp() {
   const [isStandalone, setIsStandalone] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [todayLabel, setTodayLabel] = useState("Сьогодні");
+  const [todayKey, setTodayKey] = useState("initial");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [libraryFilter, setLibraryFilter] = useState("mine");
+  const [visibleResultCount, setVisibleResultCount] = useState(12);
 
   useEffect(() => {
     const restoreTimer = window.setTimeout(() => {
@@ -358,6 +608,7 @@ export function StrichkaApp() {
           if (Array.isArray(value.formats)) setSelectedFormats(value.formats);
           if ([10, 20, 30].includes(value.dailyLimit)) setDailyLimit(value.dailyLimit);
           if (Array.isArray(value.saved)) setSaved(value.saved);
+          if (Array.isArray(value.hidden)) setHidden(value.hidden);
         }
       } catch {
         // A cleared or malformed local preference should never block the app.
@@ -378,17 +629,26 @@ export function StrichkaApp() {
         formats: selectedFormats,
         dailyLimit,
         saved,
+        hidden,
       }));
     } catch {
       // Device-local persistence is a convenience, not a requirement.
     }
-  }, [hydrated, stage, selectedPlatforms, selectedTopics, selectedFormats, dailyLimit, saved]);
+  }, [hydrated, stage, selectedPlatforms, selectedTopics, selectedFormats, dailyLimit, saved, hidden]);
 
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 2800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const previousScrollBehavior = root.style.scrollBehavior;
+    root.style.scrollBehavior = "auto";
+    window.scrollTo(0, 0);
+    root.style.scrollBehavior = previousScrollBehavior;
+  }, [view]);
 
   useEffect(() => {
     const navigatorWithStandalone = window.navigator as Navigator & { standalone?: boolean };
@@ -404,6 +664,7 @@ export function StrichkaApp() {
         month: "long",
       }).format(new Date());
       setTodayLabel(formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1));
+      setTodayKey(new Intl.DateTimeFormat("en-CA").format(new Date()));
     });
 
     let reloadStarted = false;
@@ -448,7 +709,26 @@ export function StrichkaApp() {
     selectedFormats,
     hidden,
     dailyLimit,
-  }), [selectedPlatforms, selectedTopics, selectedFormats, hidden, dailyLimit]);
+    rotationKey: todayKey,
+  }), [selectedPlatforms, selectedTopics, selectedFormats, hidden, dailyLimit, todayKey]);
+
+  const libraryResults = useMemo(() => {
+    let scopedCatalog = catalog;
+    if (libraryFilter === "mine") {
+      scopedCatalog = catalog.filter((item) =>
+        selectedTopics.includes(item.topic) ||
+        selectedTopics.some((topic) => searchCatalog([item], { query: topic }).length > 0)
+      );
+    } else if (libraryFilter !== "all") {
+      scopedCatalog = catalog.filter((item) => item.topic === libraryFilter);
+    }
+
+    return searchCatalog(scopedCatalog, { query: searchQuery, hidden });
+  }, [libraryFilter, searchQuery, selectedTopics, hidden]);
+
+  const visibleLibraryResults = libraryResults.slice(0, visibleResultCount);
+  const externalSearchTerm = searchQuery.trim() || (topicOptions.includes(libraryFilter) ? libraryFilter : "");
+  const externalSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(externalSearchTerm || "освітні відео українською")}`;
 
   const totalMinutes = feed.reduce((sum, item) => sum + item.minutes, 0);
   const activeReason = catalog.find((item) => item.id === reasonId) ?? null;
@@ -466,6 +746,16 @@ export function StrichkaApp() {
 
   function toggleFormat(format: string) {
     setSelectedFormats((current) => current.includes(format) ? current.filter((item) => item !== format) : [...current, format]);
+  }
+
+  function chooseLibraryFilter(filter: string) {
+    setLibraryFilter(filter);
+    setVisibleResultCount(12);
+  }
+
+  function updateSearchQuery(value: string) {
+    setSearchQuery(value);
+    setVisibleResultCount(12);
   }
 
   function addCustomTopic() {
@@ -495,6 +785,9 @@ export function StrichkaApp() {
     setDailyLimit(20);
     setSaved([]);
     setHidden([]);
+    setSearchQuery("");
+    setLibraryFilter("mine");
+    setVisibleResultCount(12);
   }
 
   function toggleSaved(id: number) {
@@ -673,9 +966,10 @@ export function StrichkaApp() {
       <aside className="sideNav">
         <Brand compact />
         <nav aria-label="Основна навігація">
-          <button className={view === "feed" ? "active" : ""} onClick={() => setView("feed")}><span>◉</span>Стрічка</button>
-          <button className={view === "saved" ? "active" : ""} onClick={() => setView("saved")}><span>◇</span>Збережене {saved.length > 0 && <i>{saved.length}</i>}</button>
-          <button className={view === "settings" ? "active" : ""} onClick={() => setView("settings")}><span>≡</span>Налаштування</button>
+          <button className={view === "feed" ? "active" : ""} aria-current={view === "feed" ? "page" : undefined} onClick={() => setView("feed")}><span>◉</span>Стрічка</button>
+          <button className={view === "search" ? "active" : ""} aria-current={view === "search" ? "page" : undefined} onClick={() => setView("search")}><span>⌕</span>Пошук</button>
+          <button className={view === "saved" ? "active" : ""} aria-current={view === "saved" ? "page" : undefined} onClick={() => setView("saved")}><span>◇</span>Збережене {saved.length > 0 && <i>{saved.length}</i>}</button>
+          <button className={view === "settings" ? "active" : ""} aria-current={view === "settings" ? "page" : undefined} onClick={() => setView("settings")}><span>≡</span>Налаштування</button>
         </nav>
         <div className="attentionCard">
           <div className="attentionTop"><span>Межа уваги</span><b>{Math.max(dailyLimit - usedMinutes, 0)} хв</b></div>
@@ -704,7 +998,7 @@ export function StrichkaApp() {
                   <button className="primaryButton" onClick={() => setSessionIndex(0)}>Почати <span>→</span></button>
                 </section>
 
-                <div className="feedFilters"><button className="active">Усе</button><button>До 2 хв</button><button>Відео</button><button>Тексти</button></div>
+                <div className="libraryPrompt"><span><b>{catalog.length} відео у бібліотеці</b><small>Знайдіть матеріал за темою, автором або ключовим словом.</small></span><button onClick={() => setView("search")}>Відкрити пошук <span>→</span></button></div>
 
                 <section className="materialFeed" aria-live="polite">
                   <span className="feedRibbon" aria-hidden="true" />
@@ -729,7 +1023,7 @@ export function StrichkaApp() {
                     <span className="endLoop" aria-hidden="true"><i /><i /></span>
                     <h2>На сьогодні все</h2>
                     <p>Решту часу залишаємо вам.</p>
-                    <button onClick={() => setView("saved")}>Переглянути збережене</button>
+                    <button onClick={() => setView("search")}>Знайти інше відео</button>
                   </div>
                 </section>
               </>
@@ -737,6 +1031,49 @@ export function StrichkaApp() {
               <section className="emptyState"><span className="endLoop"><i /><i /></span><h2>Сьогодні нічого зайвого</h2><p>Нових матеріалів, які відповідають вашим темам і джерелам, немає. Ми не підмішуватимемо випадкове.</p><button className="primaryButton" onClick={() => setView("settings")}>Перевірити налаштування</button></section>
             )}
           </>
+        )}
+
+        {view === "search" && (
+          <section className="secondaryView libraryView">
+            <header><span className="feedDate">Перевірені джерела</span><h1>Бібліотека відео</h1><p>{catalog.length} матеріалів у шести темах. Пошук працює без авторизації.</p></header>
+
+            <form className="librarySearch" role="search" onSubmit={(event) => event.preventDefault()}>
+              <label htmlFor="video-search">Що ви хочете знайти?</label>
+              <div className="librarySearchBox">
+                <span aria-hidden="true">⌕</span>
+                <input id="video-search" type="search" enterKeyHint="search" value={searchQuery} onChange={(event) => updateSearchQuery(event.target.value)} placeholder="Наприклад: сон, бюджет, Київ, фотографія" autoComplete="off" />
+                {searchQuery && <button type="button" onClick={() => updateSearchQuery("")} aria-label="Очистити пошук">×</button>}
+              </div>
+            </form>
+
+            <div className="libraryFilters" aria-label="Фільтр бібліотеки">
+              <button className={libraryFilter === "mine" ? "active" : ""} aria-pressed={libraryFilter === "mine"} onClick={() => chooseLibraryFilter("mine")}>Мої теми</button>
+              <button className={libraryFilter === "all" ? "active" : ""} aria-pressed={libraryFilter === "all"} onClick={() => chooseLibraryFilter("all")}>Усі теми</button>
+              {topicOptions.map((topic) => <button key={topic} className={libraryFilter === topic ? "active" : ""} aria-pressed={libraryFilter === topic} onClick={() => chooseLibraryFilter(topic)}>{topic}</button>)}
+            </div>
+
+            <div className="libraryResultHeader">
+              <div><span>{searchQuery ? "Результати пошуку" : libraryFilter === "mine" ? "Для ваших тем" : "Огляд бібліотеки"}</span><h2>{searchQuery ? `«${searchQuery}»` : libraryFilter === "all" ? "Усі перевірені відео" : libraryFilter === "mine" ? "Те, що відповідає вашим інтересам" : libraryFilter}</h2></div>
+              <span role="status">Знайдено {libraryResults.length} відео</span>
+            </div>
+
+            {visibleLibraryResults.length > 0 ? (
+              <>
+                <div className="libraryGrid">
+                  {visibleLibraryResults.map((item) => <LibraryCard key={item.id} item={item} isSaved={saved.includes(item.id)} onOpen={() => setOpenId(item.id)} onToggleSaved={() => toggleSaved(item.id)} />)}
+                </div>
+                {visibleResultCount < libraryResults.length && <button className="loadMoreButton" onClick={() => setVisibleResultCount((count) => count + 12)}>Показати ще {Math.min(12, libraryResults.length - visibleResultCount)} <span>↓</span></button>}
+              </>
+            ) : (
+              <section className="emptyState libraryEmpty"><span>⌕</span><h2>За цим запитом нічого не знайдено</h2><p>Спробуйте коротший запит або відкрийте пошук в усіх темах.</p><div><button className="primaryButton" onClick={() => chooseLibraryFilter("all")}>Шукати в усіх темах</button><button onClick={() => updateSearchQuery("")}>Очистити пошук</button></div></section>
+            )}
+
+            <div className="externalSearchCard">
+              <span>Потрібно ще більше?</span>
+              <div><h2>Пошук по всьому YouTube</h2><p>Відкриється окремо. Запит буде передано YouTube лише після натискання.</p></div>
+              <a href={externalSearchUrl} target="_blank" rel="noopener noreferrer">Шукати на YouTube <span>↗</span></a>
+            </div>
+          </section>
         )}
 
         {view === "saved" && (
@@ -750,10 +1087,10 @@ export function StrichkaApp() {
           <section className="secondaryView settingsView">
             <header><span className="feedDate">Ваші правила</span><h1>Налаштування</h1><p>Стрічка змінюється лише тоді, коли ви змінюєте ці межі.</p></header>
             <div className="settingsSection"><div><h2>Джерела</h2><p>YouTube уже доступний. Інші мережі потребують офіційного підключення.</p></div><div className="settingsPlatforms">{platforms.map((item) => <button key={item.id} className={selectedPlatforms.includes(item.id) ? "active" : ""} disabled={!item.available} onClick={() => togglePlatform(item.id)}><PlatformBadge id={item.id} small /><span>{item.name}</span><i>{item.available ? (selectedPlatforms.includes(item.id) ? "Увімкнено" : "Вимкнено") : "Потребує API"}</i></button>)}</div></div>
-            <div className="settingsSection"><div><h2>Теми</h2><p>Виберіть, чому саме приділяти увагу.</p></div><div className="topicChips settingsTopics">{topicOptions.map((topic) => <button key={topic} className={selectedTopics.includes(topic) ? "active" : ""} onClick={() => toggleTopic(topic)}><span>{selectedTopics.includes(topic) ? "✓" : "+"}</span>{topic}</button>)}</div></div>
+            <div className="settingsSection"><div><h2>Теми</h2><p>Виберіть, чому саме приділяти увагу.</p></div><div className="topicChips settingsTopics">{topicOptions.map((topic) => <button key={topic} className={selectedTopics.includes(topic) ? "active" : ""} onClick={() => toggleTopic(topic)}><span>{selectedTopics.includes(topic) ? "✓" : "+"}</span>{topic}</button>)}{selectedTopics.filter((topic) => !topicOptions.includes(topic)).map((topic) => <button key={topic} className="active" onClick={() => toggleTopic(topic)}><span>✓</span>{topic}</button>)}</div></div>
             <div className="settingsSection"><div><h2>Межа уваги</h2><p>Добірка не перевищить цей час.</p></div><div className="inlineTimes">{[10, 20, 30].map((time) => <button key={time} className={dailyLimit === time ? "active" : ""} onClick={() => setDailyLimit(time)}>{time} хв</button>)}</div><label className="toggleRow"><span><b>Жорстка зупинка</b><small>Не продовжувати добірку автоматично</small></span><input type="checkbox" checked={hardStop} onChange={() => setHardStop((current) => !current)} /><i /></label></div>
             {!isStandalone && <div className="settingsSection installSettings"><div><h2>Встановити на телефон</h2><p>Додайте Стрічку на головний екран — вона відкриватиметься як окремий застосунок.</p></div><button className="primaryButton" onClick={requestInstall}>{installPrompt ? "Встановити" : "Показати інструкцію"}</button></div>}
-            <div className="settingsSection aboutSettings"><div><h2>Про цю версію</h2><p>GitHub-версія працює без авторизації та вже відтворює перевірені YouTube-відео. Підключення Instagram, TikTok і Facebook потребуватиме дозволів та API кожної платформи.</p></div><button className="dangerText" onClick={resetApp}>Пройти налаштування спочатку</button></div>
+            <div className="settingsSection aboutSettings"><div><h2>Про цю версію</h2><p>GitHub-версія працює без авторизації, містить бібліотеку з {catalog.length} перевірених YouTube-відео та локальний пошук. Підключення Instagram, TikTok і Facebook потребуватиме дозволів та API кожної платформи.</p></div><button className="dangerText" onClick={resetApp}>Пройти налаштування спочатку</button></div>
           </section>
         )}
       </section>
@@ -766,7 +1103,7 @@ export function StrichkaApp() {
         <button className="editRules" onClick={() => setView("settings")}>Змінити правила →</button>
       </aside>
 
-      <nav className="bottomNav" aria-label="Мобільна навігація"><button className={view === "feed" ? "active" : ""} onClick={() => setView("feed")}><span>◉</span>Стрічка</button><button className={view === "saved" ? "active" : ""} onClick={() => setView("saved")}><span>◇</span>Збережене</button><button className={view === "settings" ? "active" : ""} onClick={() => setView("settings")}><span>≡</span>Налаштування</button></nav>
+      <nav className="bottomNav" aria-label="Мобільна навігація"><button className={view === "feed" ? "active" : ""} aria-current={view === "feed" ? "page" : undefined} onClick={() => setView("feed")}><span>◉</span>Стрічка</button><button className={view === "search" ? "active" : ""} aria-current={view === "search" ? "page" : undefined} onClick={() => setView("search")}><span>⌕</span>Пошук</button><button className={view === "saved" ? "active" : ""} aria-current={view === "saved" ? "page" : undefined} onClick={() => setView("saved")}><span>◇</span>Збережене</button><button className={view === "settings" ? "active" : ""} aria-current={view === "settings" ? "page" : undefined} onClick={() => setView("settings")}><span>≡</span>Налаштування</button></nav>
 
       {activeReason && (
         <div className="modalBackdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setReasonId(null)}>
