@@ -1236,6 +1236,43 @@ label:has(input:focus-visible) {
   color: white;
 }
 
+.libraryPrompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 26px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgba(255, 254, 250, 0.62);
+}
+
+.libraryPrompt > span {
+  display: grid;
+  gap: 3px;
+}
+
+.libraryPrompt b {
+  font-size: 12px;
+}
+
+.libraryPrompt small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.libraryPrompt > button {
+  min-height: 40px;
+  flex: 0 0 auto;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-size: 10px;
+  font-weight: 750;
+}
+
 .materialFeed {
   position: relative;
   display: grid;
@@ -1674,6 +1711,295 @@ label:has(input:focus-visible) {
 /* Saved and settings */
 .secondaryView > header {
   margin-bottom: 31px;
+}
+
+.libraryView {
+  display: grid;
+  gap: 19px;
+}
+
+.libraryView > header {
+  margin-bottom: 5px;
+}
+
+.librarySearch {
+  display: grid;
+  gap: 8px;
+}
+
+.librarySearch > label {
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.librarySearchBox {
+  display: grid;
+  min-height: 58px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 0 17px;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(20, 34, 28, 0.04);
+  grid-template-columns: auto 1fr auto;
+}
+
+.librarySearchBox:has(input:focus-visible) {
+  outline: 3px solid rgba(36, 95, 214, 0.28);
+  outline-offset: 3px;
+}
+
+.librarySearchBox > span {
+  color: var(--accent);
+  font-size: 22px;
+}
+
+.librarySearchBox input {
+  min-width: 0;
+  height: 54px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 14px;
+}
+
+.librarySearchBox input::placeholder {
+  color: var(--soft-muted);
+}
+
+.librarySearchBox button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-size: 18px;
+}
+
+.libraryFilters {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.libraryFilters::-webkit-scrollbar {
+  display: none;
+}
+
+.libraryFilters button {
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.libraryFilters button.active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: white;
+}
+
+.libraryResultHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding-top: 5px;
+}
+
+.libraryResultHeader > div > span {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.libraryResultHeader h2 {
+  margin: 5px 0 0;
+  font-size: 22px;
+  letter-spacing: -0.035em;
+}
+
+.libraryResultHeader > span {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.libraryGrid {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.libraryCard {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 19px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(20, 34, 28, 0.045);
+}
+
+.libraryCard .artwork {
+  min-height: 158px;
+}
+
+.libraryCard .artworkMark {
+  font-size: 38px;
+}
+
+.libraryCardBody {
+  padding: 16px;
+}
+
+.libraryCardMeta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.libraryCardMeta i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.libraryCard h2 {
+  margin: 9px 0 5px;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+
+.libraryCardBody > p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.libraryCardBody > .libraryAuthor {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-weight: 700;
+  -webkit-line-clamp: unset;
+}
+
+.libraryCardActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.libraryCardActions .openButton {
+  min-height: 44px;
+  flex: 1;
+}
+
+.libraryCardActions .saveButton {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+}
+
+.loadMoreButton {
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.externalSearchCard {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid rgba(35, 99, 77, 0.18);
+  border-radius: 18px;
+  background: linear-gradient(120deg, rgba(220, 233, 225, 0.72), rgba(255, 254, 250, 0.85));
+  grid-template-columns: auto 1fr auto;
+}
+
+.externalSearchCard > span {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.externalSearchCard h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.externalSearchCard p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.externalSearchCard a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: white;
+  font-size: 10px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.libraryEmpty {
+  min-height: 300px;
+}
+
+.libraryEmpty > span:first-child {
+  color: var(--accent);
+  font-size: 42px;
+}
+
+.libraryEmpty > div {
+  display: flex;
+  gap: 8px;
+}
+
+.libraryEmpty > div > button:not(.primaryButton) {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: white;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
 }
 
 .savedList {
@@ -2522,7 +2848,7 @@ label:has(input:focus-visible) {
     border-radius: 20px;
     background: rgba(255, 254, 250, 0.92);
     box-shadow: 0 12px 35px rgba(20, 34, 28, 0.14);
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     backdrop-filter: blur(18px);
   }
 
@@ -2653,6 +2979,15 @@ label:has(input:focus-visible) {
     grid-column: 1 / -1;
   }
 
+  .libraryPrompt {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .libraryPrompt > button {
+    min-height: 44px;
+  }
+
   .materialFeed {
     padding-left: 12px;
   }
@@ -2683,6 +3018,71 @@ label:has(input:focus-visible) {
 
   .savedList article {
     grid-template-columns: 112px 1fr;
+  }
+
+  .libraryResultHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .libraryGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .libraryCard {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+
+  .libraryCard .artwork,
+  .libraryCard .artworkButton {
+    min-height: 100%;
+  }
+
+  .libraryCard .artworkMark {
+    top: 16px;
+    left: 13px;
+    font-size: 28px;
+  }
+
+  .libraryCard .artworkTopic {
+    right: 9px;
+    bottom: 11px;
+    left: 10px;
+    font-size: 8px;
+  }
+
+  .libraryCard .playDot {
+    width: 40px;
+    height: 40px;
+  }
+
+  .libraryCardBody {
+    padding: 14px;
+  }
+
+  .libraryCard h2 {
+    font-size: 15px;
+  }
+
+  .libraryCardBody > p:not(.libraryAuthor) {
+    display: none;
+  }
+
+  .externalSearchCard {
+    align-items: start;
+    grid-template-columns: 1fr;
+  }
+
+  .externalSearchCard a {
+    justify-content: center;
+  }
+
+  .libraryEmpty > div {
+    width: 100%;
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .savedList .artwork {
