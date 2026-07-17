@@ -569,6 +569,11 @@ label:has(input:focus-visible) {
   background: rgba(220, 233, 225, 0.35);
 }
 
+.platformPicker label.unavailable {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
 .platformPicker input,
 .formatPicker input {
   position: absolute;
@@ -1280,6 +1285,29 @@ label:has(input:focus-visible) {
   overflow: hidden;
   background: #d8e4dc;
   isolation: isolate;
+}
+
+.artworkButton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  text-align: inherit;
+}
+
+.artworkButton .artwork {
+  min-height: 100%;
+}
+
+.artworkButton .playDot {
+  transition: background 160ms ease, transform 160ms ease;
+}
+
+.artworkButton:hover .playDot {
+  background: white;
+  transform: translate(-50%, -50%) scale(1.08);
 }
 
 .artwork::before,
@@ -2120,6 +2148,71 @@ label:has(input:focus-visible) {
   border-radius: 24px;
 }
 
+.materialMedia {
+  display: grid;
+  gap: 11px;
+}
+
+.videoFrame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: 24px;
+  background: #0b0e0c;
+  box-shadow: 0 18px 44px rgba(11, 20, 16, 0.14);
+}
+
+.videoFrameShort {
+  width: min(360px, 100%);
+  justify-self: center;
+  aspect-ratio: 9 / 16;
+}
+
+.videoFrame iframe {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  inset: 0;
+}
+
+.mediaFallback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: rgba(255, 254, 250, 0.72);
+}
+
+.mediaFallback > span {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.mediaFallback > a {
+  display: inline-flex;
+  min-height: 38px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+  padding: 0 13px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: white;
+  font-size: 10px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.mediaFallback > a:hover {
+  background: var(--accent-dark);
+}
+
 .viewerContent .artworkMark,
 .sessionContent .artworkMark {
   font-size: 82px;
@@ -2642,6 +2735,19 @@ label:has(input:focus-visible) {
   .sessionContent > .artwork {
     min-height: 250px;
     border-radius: 20px;
+  }
+
+  .videoFrame {
+    border-radius: 20px;
+  }
+
+  .mediaFallback {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .mediaFallback > a {
+    justify-content: center;
   }
 
   .viewerContent .artworkMark,
